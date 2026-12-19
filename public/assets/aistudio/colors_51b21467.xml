@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="keel_indigo">#1F2A5A</color>
+    <color name="keel_ink">#0E1330</color>
+    <color name="keel_amber">#FFB84D</color>
+    <color name="keel_drawer">#E60E1330</color>
+    <color name="keel_text">#FFFFFF</color>
+    <color name="keel_text_dim">#B3FFFFFF</color>
+    <color name="transparent">#00000000</color>
+</resources>

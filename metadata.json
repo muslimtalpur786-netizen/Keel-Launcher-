@@ -1,0 +1,6 @@
+{
+  "name": "Keel Launcher Studio",
+  "description": "Self-healing Android launcher workbench with Shizuku command bridge, multi-OEM restriction solver (HyperOS, MIUI, One UI, ColorOS, OriginOS, OxygenOS), live phone simulator, and downloadable Android Gradle project.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

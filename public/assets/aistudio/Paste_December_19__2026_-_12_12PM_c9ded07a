@@ -1,0 +1,1993 @@
+KEEL LAUNCHER
+
+Complete Product Requirements Document (PRD)
+
+Version: 1.0
+Document date: 19 December 2026
+Product type: Android Home Screen Replacement / Custom Launcher
+Project status: Rebuild and feature expansion
+Primary platform: Android
+Primary reference: Lawnchair Launcher 15, Launcher3/AOSP and modern Android launcher conventions
+Primary test device: Xiaomi Redmi Note 13 Pro 4G (23117RA68G), Android 16, HyperOS 3.0
+
+---
+
+1. PRODUCT VISION
+
+1.1 Product overview
+
+Keel Launcher is a complete Android launcher designed to provide a highly customizable, fast, visually sophisticated, reliable and intelligent home-screen experience.
+
+It must not be a simple application grid with a wallpaper.
+
+It must function as a complete launcher environment, containing:
+
+- Home screen workspace.
+- Multi-page home screens.
+- Advanced application drawer.
+- Application folders and organization.
+- Dock customization.
+- Full icon customization.
+- Individual app customization.
+- Widgets and widget management.
+- Custom gesture actions.
+- Search and discovery.
+- Advanced appearance and theme engine.
+- Animation and interaction controls.
+- Notifications and icon badges.
+- Backup, restore and migration.
+- Device compatibility and diagnostics.
+- Comprehensive settings and configuration interfaces.
+
+The objective is to create an experience that competes with established Android launchers while introducing more granular customization, a better settings experience, better OEM compatibility diagnostics and a consistent design language.
+
+1.2 Product philosophy
+
+The product must follow five principles.
+
+1. Nothing important should be missing.
+
+A launcher must have a functional settings application, advanced customization, reliable app management and a complete home-screen system.
+
+2. Every setting must actually work.
+
+A toggle that changes its appearance without changing application behavior is a defect.
+
+3. Customization should be deep but understandable.
+
+Users should be able to customize almost every visual element without needing root access or terminal commands.
+
+4. Stability comes before visual effects.
+
+Animations, blur and advanced features must never compromise navigation, app launching, layout persistence or battery life.
+
+5. System limitations must be communicated honestly.
+
+Android and manufacturer-controlled features must be distinguished from functions implemented inside Keel.
+
+---
+
+2. COMPETITIVE REFERENCE AND FEATURE BENCHMARK
+
+Lawnchair is the primary functionality reference.
+
+Keel should study publicly documented functionality and produce its own implementation and design. It must not copy Lawnchair branding, artwork, proprietary assets or source code without an appropriate open-source licence and attribution.
+
+The benchmark includes:
+
+Feature| Reference capability| Keel requirement
+Home screen| Custom layouts and grid| Advanced grid and workspace engine
+Icons| Icon packs and themed icons| Global and individual icon customization
+App drawer| Search and app organization| Advanced categorized app drawer
+Folders| Home and app drawer folders| Customizable folders with management tools
+Search| Local search and providers| Unified configurable search
+Widgets| Android widget support| Complete widget hosting and resizing
+Themes| Material You and colors| Multiple theme systems and custom design controls
+Gestures| Configurable launcher actions| Extensive configurable gesture engine
+Dock| Visibility and customization| Full dock editor
+Backup| Settings and workspace backup| Versioned backup and restore system
+Recents| Optional platform integration| Honest support for available system integration
+
+2.1 Reference version status
+
+The public Lawnchair GitHub release page currently exposes a Nightly build published on 19 December 2026, while Lawnchair 15 Beta 3 is the latest named beta release shown on that page.
+
+Lawnchair 15 Beta 3 documents Nova backup importing, including supported workspace and dock layouts, widgets, folders and icon-pack selection.
+
+Keel must use the newest publicly available functionality as a benchmark, rather than treating an older stable-looking feature set as the complete reference.
+
+---
+
+3. TARGET USERS
+
+3.1 Advanced customization users
+
+Users who want complete control over their Android interface.
+
+Requirements:
+
+- Advanced icon management.
+- Custom grids.
+- Custom fonts and colors.
+- Gesture customization.
+- Multiple appearance presets.
+- Custom folders.
+- Widget positioning.
+- Advanced animations.
+
+3.2 Minimalist users
+
+Users who want a clean home screen.
+
+Requirements:
+
+- Hide unnecessary elements.
+- Minimal app drawer.
+- Hide icon labels.
+- Hide dock.
+- Clean status and navigation presentation.
+- Simple monochrome themes.
+
+3.3 Everyday users
+
+Users who want a reliable launcher without configuring dozens of options.
+
+Requirements:
+
+- Simple setup wizard.
+- Working defaults.
+- Predictable navigation.
+- Easy app discovery.
+- Reliable widget support.
+- Easy backup and restoration.
+
+---
+
+4. INFORMATION ARCHITECTURE
+
+The application must have the following major components.
+
+1. Home Screen Workspace
+2. App Drawer
+3. Dock
+4. Application Management
+5. Folder System
+6. Widget Engine
+7. Search Engine
+8. Customization Engine
+9. Gesture Engine
+10. Notification Integration
+11. Settings Center
+12. Backup and Restore
+13. Device Compatibility Center
+14. Performance and Diagnostics
+15. Onboarding and Setup
+
+Every component must be connected to the same persistent settings and workspace data.
+
+---
+
+5. HOME SCREEN WORKSPACE
+
+The home screen is the central part of Keel Launcher.
+
+It must support multiple pages and allow users to place, arrange, resize and customize items.
+
+5.1 Workspace functionality
+
+Required functionality:
+
+- Multiple home screen pages.
+- Horizontal page navigation.
+- Configurable default home page.
+- Optional infinite page scrolling.
+- Custom page indicators.
+- Empty home screen pages.
+- Drag-and-drop positioning.
+- Widget placement.
+- App shortcuts.
+- Folder placement.
+- Dock integration.
+- Wallpaper customization.
+- Grid customization.
+- Workspace edit mode.
+- Layout locking.
+- Undo and redo for editing operations.
+
+5.2 Grid customization
+
+Provide a complete grid configuration interface.
+
+Settings:
+
+- Number of columns.
+- Number of rows.
+- Horizontal spacing.
+- Vertical spacing.
+- Horizontal margins.
+- Vertical margins.
+- Icon size.
+- Label size.
+- Label visibility.
+- Icon and label spacing.
+- Workspace padding.
+- Grid alignment.
+
+Allow custom grid configurations, not just predefined 4×5 or 5×6 layouts.
+
+Provide a live preview before applying changes.
+
+The layout engine must calculate widget and icon positions correctly after changing grid dimensions.
+
+Do not unexpectedly remove workspace items when users change grid dimensions.
+
+If an existing layout cannot fit the new grid, provide a preview of affected items and an explicit confirmation.
+
+5.3 Home screen editing
+
+When the user long-presses an empty area, enter workspace editing mode.
+
+Display:
+
+- Wallpapers.
+- Widgets.
+- Home settings.
+- Grid settings.
+- Theme settings.
+- Add page.
+- Home page selection.
+
+When the user long-presses an application:
+
+- Remove from home screen.
+- App information.
+- Edit icon.
+- Edit label.
+- Create folder.
+- App shortcuts.
+- Uninstall, when supported by Android.
+- Other available application-specific actions.
+
+The application must never silently uninstall an app.
+
+5.4 Workspace indicators
+
+Allow customization of:
+
+- Indicator style.
+- Indicator size.
+- Active-page appearance.
+- Inactive-page appearance.
+- Indicator position.
+- Indicator visibility.
+- Animation style.
+
+---
+
+6. ADVANCED APP DRAWER
+
+The existing basic application grid must be replaced with a complete application drawer system.
+
+6.1 Main app drawer
+
+Required functionality:
+
+- Automatically detect installed launchable apps.
+- Display application icons.
+- Display application labels.
+- Alphabetical sorting.
+- Recently installed sorting.
+- Recently used sorting.
+- Custom sorting.
+- Search apps.
+- Hide selected applications from the normal drawer.
+- Refresh application list after installation and removal.
+- Update icons when packages change.
+- Support personal and supported work-profile applications.
+- Handle archived or unavailable applications appropriately.
+
+Application lists must update through Android package and launcher application events instead of relying on a manually refreshed static list.
+
+6.2 Drawer layout customization
+
+Users must be able to customize:
+
+Setting| Available customization
+Layout| Vertical or supported alternative layout
+Columns| Custom number
+Icon size| Adjustable
+Label size| Adjustable
+Background| Transparent, solid or translucent
+Corner radius| Adjustable
+Padding| Adjustable
+Search bar| Top, bottom or disabled
+Scrollbar| Show, hide or customize
+Sorting| Alphabetical, usage or custom
+Labels| Show or hide
+Opening animation| Multiple supported styles
+Background blur| Adjustable where supported
+
+6.3 App drawer categories
+
+Provide automatic and manual organization.
+
+Suggested default categories:
+
+- All apps.
+- Communication.
+- Social.
+- Productivity.
+- Media.
+- Photography.
+- Finance.
+- Tools.
+- Games.
+- Other.
+
+Automatic categorization must be optional.
+
+Allow users to edit categories and manually assign apps.
+
+Do not assume an application category is always correct.
+
+6.4 App drawer folders
+
+Users must be able to:
+
+- Create folders.
+- Rename folders.
+- Delete folders.
+- Add applications.
+- Remove applications.
+- Reorder applications.
+- Reorder folders.
+- Customize folder icons.
+- Customize folder colors.
+- Customize folder backgrounds.
+- Choose folder layouts.
+- Change folder opening animations.
+
+Support manual folder creation and optional automatic organization.
+
+Folders must remain after restarting the launcher.
+
+6.5 Hidden applications
+
+Provide an app-hiding feature.
+
+Requirements:
+
+- Select apps to hide.
+- Exclude selected apps from normal drawer listings.
+- Exclude them from normal search results when configured.
+- Provide an explicit method to manage hidden apps.
+- Preserve hidden-state settings after restart.
+
+Important: hiding an app is a launcher presentation feature, not a security vault. It must not be advertised as encryption or protection against someone with access to the device.
+
+---
+
+7. INDIVIDUAL APPLICATION CUSTOMIZATION
+
+This is a major feature and must not be neglected.
+
+Users must be able to customize every supported application individually.
+
+7.1 Per-app customization menu
+
+Long-press an application and open its customization menu.
+
+Options:
+
+Icon
+
+- Choose from installed icon packs.
+- Select an image through the Android photo picker.
+- Use supported built-in icon choices.
+- Reset to original icon.
+
+Application label
+
+- Custom application name.
+- Hide individual application label.
+- Restore original name.
+
+Appearance
+
+- Icon size override.
+- Icon background.
+- Icon shape where supported.
+- Custom color treatment.
+
+Organization
+
+- Add to folder.
+- Remove from folder.
+- Hide from drawer.
+- Pin to a workspace page.
+- Add to dock.
+
+Application actions
+
+- Open.
+- App information.
+- Supported application shortcuts.
+- Uninstall through Android.
+- Remove shortcut.
+
+All customizations must be saved using the actual package and component identity.
+
+Updating an application must not randomly erase its icon override.
+
+7.2 Icon management engine
+
+Support:
+
+- Standard Android application icons.
+- Supported icon-pack formats.
+- Adaptive icons.
+- Monochrome themed icons.
+- Wallpaper-derived themed colors.
+- Custom image icons.
+- Per-app icon overrides.
+- Icon shape settings.
+- Icon background settings.
+- Icon shadow settings where technically supported.
+
+Include an icon-pack browser displaying installed icon packs.
+
+Never require a third-party launcher plugin just to apply a normal supported icon pack.
+
+---
+
+8. DOCK SYSTEM
+
+The dock needs its own dedicated configuration page.
+
+8.1 Dock settings
+
+- Show or hide dock.
+- Number of dock rows.
+- Number of dock columns.
+- Maximum icon count.
+- Icon size.
+- Label visibility.
+- Dock height.
+- Dock width.
+- Horizontal padding.
+- Vertical padding.
+- Background visibility.
+- Background color.
+- Background blur.
+- Corner radius.
+- Dock transparency.
+- Dock elevation.
+- App shortcuts.
+
+8.2 Advanced dock features
+
+- Optional dock widgets.
+- Search bar placement.
+- Custom dock folders.
+- Dock page behavior.
+- Drag-and-drop sorting.
+- Individual dock icon editing.
+- Automatic spacing.
+- Dock layout backup.
+
+If the dock is hidden, its layout must remain saved.
+
+---
+
+9. COMPLETE SETTINGS APPLICATION
+
+This section is a critical release requirement.
+
+Keel must have a real and complete settings interface.
+
+The absence of settings is not an acceptable limitation.
+
+Provide a visible settings entry point from:
+
+- Home screen editing mode.
+- An application-level Keel settings screen.
+- A configurable home-screen shortcut.
+
+9.1 Settings home screen
+
+Design a proper settings dashboard.
+
+It should include:
+
+- Keel logo and product identity.
+- Search settings field.
+- Current theme preview.
+- Frequently used settings.
+- Organized setting categories.
+- Help and diagnostics entry.
+- Current launcher version.
+
+9.2 Settings categories
+
+A. Appearance
+
+Settings:
+
+- Light mode.
+- Dark mode.
+- System theme.
+- Pure AMOLED black.
+- Material You colors.
+- Custom accent color.
+- Wallpaper-derived colors.
+- Custom background colors.
+- Typography.
+- Font size.
+- Icon appearance.
+- Widget appearance.
+- Surface transparency.
+- Blur strength.
+- Corner radius.
+- Shadows.
+- UI density.
+- Theme presets.
+
+B. Home screen
+
+Settings:
+
+- Grid dimensions.
+- Icon dimensions.
+- Label dimensions.
+- Workspace padding.
+- Number of pages.
+- Default page.
+- Page indicators.
+- Workspace locking.
+- Wallpaper scrolling.
+- Widget overlap.
+- Workspace animations.
+- Empty-page behavior.
+
+C. App drawer
+
+Settings:
+
+- Drawer layout.
+- Drawer columns.
+- Drawer background.
+- Search placement.
+- Category management.
+- Folder organization.
+- Sorting.
+- Hidden apps.
+- Scroll indicator.
+- App labels.
+- Drawer animations.
+
+D. Dock
+
+All settings described in Section 8.
+
+E. Icons
+
+- Installed icon packs.
+- Icon shape.
+- Adaptive icons.
+- Themed icons.
+- Individual icon management.
+- Icon size.
+- Label style.
+- Icon shadow.
+- Custom icon sources.
+
+F. Gestures and navigation
+
+- Gesture assignment.
+- Gesture sensitivity where supported.
+- Double-tap actions.
+- Swipe-down actions.
+- Swipe-up actions.
+- Two-finger gestures.
+- Pinch gestures.
+- Home-screen interaction behavior.
+- Native system navigation compatibility.
+- Navigation troubleshooting.
+
+G. Search
+
+- Search engine.
+- Local application search.
+- Contacts search, optional.
+- Web search.
+- Search suggestions.
+- Search history.
+- Search bar placement.
+- Search interface appearance.
+- Search result categories.
+- Search privacy controls.
+
+H. Widgets
+
+- Widget browser.
+- Widget resizing.
+- Widget placement.
+- Widget overlap.
+- Widget spacing.
+- Widget background settings where supported.
+- Widget management.
+- Widget restoration information.
+
+I. Folders
+
+- Folder background.
+- Folder shape.
+- Folder icon preview.
+- Folder grid.
+- Folder opening animation.
+- Folder title.
+- Folder transparency.
+- App ordering.
+
+J. Notifications
+
+- Supported notification badges.
+- Notification dot appearance.
+- Badge size.
+- Badge color.
+- Badge display rules.
+- Individual application badge settings.
+
+Notification access must be optional and explained before requesting it.
+
+K. Animations and performance
+
+- App opening animation.
+- App closing animation.
+- Folder opening animation.
+- Folder closing animation.
+- Drawer animation.
+- Workspace transitions.
+- Page transitions.
+- Widget transitions.
+- Animation duration.
+- Reduced-motion mode.
+- Performance mode.
+
+Animations must remain smooth and must not block application launching.
+
+L. Privacy and permissions
+
+Show:
+
+- Granted permissions.
+- Optional permissions.
+- Accessibility status.
+- Notification access status.
+- Shizuku connection status.
+- Wallpaper access method.
+- App visibility limitations.
+
+Explain what each permission does.
+
+M. Backup and restore
+
+- Create backup.
+- Restore backup.
+- Export settings.
+- Import settings.
+- Reset individual categories.
+- Reset entire launcher.
+- Backup history.
+- Backup format version.
+
+N. Advanced
+
+- Developer information.
+- Device compatibility.
+- Launcher diagnostics.
+- Supported platform features.
+- Experimental features.
+- Logging controls.
+- Restart launcher.
+- Reset configuration.
+- About Keel.
+
+9.3 Settings behavior
+
+Every setting must:
+
+1. Have an accurate label.
+2. Explain its purpose when necessary.
+3. Display its current value.
+4. Save its value persistently.
+5. Apply the change to the correct component.
+6. Survive application restarts.
+7. Restore correctly from backup.
+
+Changes should normally apply immediately.
+
+For disruptive changes, provide a confirmation and rollback option.
+
+Include search within settings so users can find a particular option without navigating every category.
+
+---
+
+10. GESTURE SYSTEM AND NAVIGATION
+
+10.1 Fundamental distinction
+
+Keel must implement two different systems:
+
+Launcher gestures: Actions Keel performs while its own workspace or interface is active.
+
+Android system navigation: Home, Back and Recents navigation controlled by Android and the manufacturer.
+
+These systems must never be confused.
+
+A launcher cannot reliably replace manufacturer-controlled gesture dispatch simply by hiding the navigation buttons or displaying a new gesture indicator.
+
+10.2 Launcher gesture engine
+
+Implement a gesture mapping system with separate configuration for:
+
+- Workspace.
+- App drawer.
+- Dock.
+- Folder interface.
+- Empty home screen.
+- Application icons.
+
+Supported configurable actions should include:
+
+- Open app drawer.
+- Open search.
+- Open Keel settings.
+- Open workspace overview.
+- Open a selected application.
+- Open a selected folder where applicable.
+- Open notifications.
+- Open supported system settings.
+- Lock screen where the necessary supported permission is granted.
+- Trigger other supported Android global actions.
+
+10.3 Gesture mapping interface
+
+Example configuration:
+
+Gesture| Default action| Customizable
+Swipe up| Open app drawer| Yes
+Swipe down| Open notifications| Yes
+Double tap| Configurable action| Yes
+Two-finger swipe down| Open supported quick settings action| Yes
+Pinch inward| Workspace overview| Yes
+Long press empty space| Edit workspace| Yes
+Swipe down on dock| Configurable action| Yes
+Swipe up on dock| Configurable action| Yes
+
+Each action must be validated against its actual platform requirements.
+
+If an action requires AccessibilityService permission, clearly explain the purpose and ask the user to enable it voluntarily.
+
+Do not enable AccessibilityService silently.
+
+Do not build the launcher around an always-running accessibility service.
+
+10.4 Gesture recognition requirements
+
+Implement:
+
+- Touch-coordinate tracking.
+- Gesture direction recognition.
+- Minimum movement thresholds.
+- Long-press timing.
+- Double-tap timing.
+- Multi-touch detection.
+- Gesture conflict resolution.
+- Touch cancellation.
+- Edge conflict handling.
+- Gesture priority rules.
+- Haptic feedback where enabled.
+
+Avoid accidentally activating a swipe gesture when the user is scrolling, dragging an icon or interacting with a widget.
+
+10.5 Android system navigation compatibility
+
+This is a high-priority technical requirement.
+
+Test separately:
+
+1. Three-button navigation.
+2. Native full-screen gesture navigation.
+3. Launcher-local gesture actions.
+4. System Back gesture.
+5. System Home gesture.
+6. System Recents transition.
+
+The Keel interface must not treat the visibility of a gesture indicator as proof that Android's gesture navigation is working.
+
+Xiaomi / HyperOS compatibility
+
+The primary test device runs Android 16 with HyperOS 3.0.
+
+The compatibility engine must account for manufacturer restrictions affecting third-party launchers.
+
+Required behavior:
+
+- Check whether Keel is registered as the default home application.
+- Check the available navigation configuration where accessible.
+- Inspect navigation-bar and window-inset state.
+- Identify unsupported or uncertain system integrations.
+- Distinguish native navigation from Keel's internal gestures.
+- Provide troubleshooting instructions.
+- Never display a successful gesture status based only on a modified system setting or hidden navigation bar.
+
+Important limitation
+
+HyperOS may disable native full-screen gesture navigation for third-party launchers.
+
+When this happens:
+
+- Keep system navigation under Android's control.
+- Offer supported launcher-local gestures.
+- Explain that native gesture dispatch remains restricted.
+- Allow the user to restore button navigation.
+- Offer the supported system settings page.
+- Do not report that the issue is fixed simply because the navigation bar disappeared.
+
+Shizuku may help perform certain authorized shell operations, but it does not automatically give Keel the system-launcher privileges or Recents integration required for a native navigation implementation.
+
+Navigation compatibility statuses
+
+Use these distinct statuses:
+
+SUPPORTED: Native navigation has been confirmed to work.
+
+LIMITED: Navigation works but animation or Recents integration has limitations.
+
+OEM RESTRICTED: Manufacturer software prevents the expected third-party launcher behavior.
+
+UNKNOWN: The launcher cannot verify the current state.
+
+BUTTON MODE: Android is currently using three-button navigation.
+
+Never mark a status as supported without meaningful verification.
+
+10.6 Navigation acceptance criteria
+
+- Home navigation must be tested independently of app opening.
+- Back navigation must be tested independently of Keel's swipe actions.
+- Recents must open the actual system-managed overview when available.
+- The system navigation bar must not be hidden merely to create a cosmetic gesture appearance.
+- Internal gestures must continue working without native full-screen gesture support.
+- Restarting Keel must not silently change the user's navigation preference.
+- A disconnected Shizuku bridge must not break normal launcher functionality.
+
+---
+
+11. WIDGET ENGINE
+
+Keel must implement proper Android widget support using the Android AppWidget framework.
+
+Required capabilities:
+
+- Display installed widget providers.
+- Browse available widgets.
+- Add widgets.
+- Resize widgets.
+- Move widgets.
+- Remove widgets.
+- Open widget configuration screens.
+- Support widget minimum dimensions.
+- Save widget placement.
+- Restore widget placement.
+- Support widget refresh behavior according to the provider.
+
+Widget setup activities must not crash the launcher.
+
+Widget placement should be saved in launcher backups. However, the internal configuration and data belonging to individual third-party widgets cannot be assumed to be portable.
+
+When a widget cannot be restored, display an understandable recovery message rather than crashing the workspace.
+
+---
+
+12. SEARCH ENGINE
+
+Create a unified search system.
+
+12.1 Search sources
+
+Support configurable sources:
+
+- Installed applications.
+- Application shortcuts.
+- Supported application settings.
+- Contacts, with optional permission.
+- Supported local file results.
+- Web search.
+- Configured search providers.
+
+Search must work offline for installed applications.
+
+Web results must be optional and must not be required for basic functionality.
+
+12.2 Search UI
+
+Provide:
+
+- Search field.
+- Live results.
+- Search categories.
+- Recent queries.
+- Search suggestions.
+- Provider selector.
+- Custom search provider.
+- Clear search history.
+- Configurable result ordering.
+
+Prioritize relevant local results.
+
+Do not send the user's local searches or installed application list to a remote server by default.
+
+---
+
+13. THEMING AND VISUAL DESIGN SYSTEM
+
+Keel needs a cohesive design system across its workspace, drawer and settings interfaces.
+
+13.1 Design direction
+
+The visual identity should be modern, premium, minimalist and futuristic.
+
+Support several visual styles without forcing users into one appearance.
+
+Recommended preset themes:
+
+1. Material Minimal.
+2. AMOLED Black.
+3. Frosted Glass.
+4. Liquid Glass.
+5. Modern Pixel.
+6. Minimal Monochrome.
+7. Custom.
+
+13.2 AMOLED theme
+
+- True black surfaces.
+- Dark icon treatments.
+- High-contrast text.
+- Minimal dividers.
+- OLED-friendly background options.
+- Dark widget surfaces where supported.
+
+13.3 Frosted glass theme
+
+- Translucent panels.
+- Background blur.
+- Layered surfaces.
+- Subtle borders.
+- Adjustable corner radius.
+- Custom transparency.
+
+Use actual blur effects where supported.
+
+Provide a fallback using translucent surfaces when real-time blur is unavailable or too expensive.
+
+13.4 Liquid Glass theme
+
+Create an optional advanced theme with:
+
+- Layered translucent elements.
+- Depth effects.
+- Refraction-inspired highlights.
+- Subtle reflective borders.
+- Controlled shadows.
+- Smooth transitions.
+- Dynamic accent colors.
+
+The effect must remain legible and must not damage accessibility.
+
+13.5 UI customization
+
+Users must be able to change:
+
+- Primary color.
+- Accent color.
+- Background color.
+- Surface color.
+- Font.
+- Font size.
+- Corner radius.
+- Divider appearance.
+- Card appearance.
+- Blur strength.
+- Transparency.
+- Shadow intensity.
+- Icon shape.
+- Button shape.
+- Animation behavior.
+
+These controls must apply consistently throughout the Keel application itself, not just the home screen.
+
+---
+
+14. ANIMATION ENGINE
+
+All animations must use a unified configuration system.
+
+Provide customization for:
+
+- App opening.
+- App closing.
+- App switching where supported.
+- Folder opening.
+- Folder closing.
+- Drawer opening.
+- Drawer closing.
+- Page switching.
+- Workspace editing.
+- Widget movement.
+- Icon interaction.
+- Settings transitions.
+
+Configuration:
+
+- Animation enable/disable.
+- Duration.
+- Interpolator or easing preset.
+- Reduced-motion support.
+- Haptic feedback.
+
+Use system-friendly animation APIs.
+
+Do not rely on artificial delays to make an animation appear smooth.
+
+Animations must not block touch input or application launching.
+
+When the device is under performance pressure, simplify unnecessary visual effects while preserving functionality.
+
+---
+
+15. NOTIFICATION AND APP BADGE SYSTEM
+
+Support notification indicators where Android permits.
+
+Requirements:
+
+- Notification dots.
+- Optional badge counts.
+- Per-application controls.
+- Configurable badge size.
+- Configurable badge color.
+- Badge position.
+- Badge visibility.
+
+Use notification access only when necessary and only after user consent.
+
+If a feature cannot display reliable counts without additional permission, explain the limitation.
+
+Do not collect or upload notification contents.
+
+---
+
+16. APP MANAGEMENT AND ANDROID INTEGRATION
+
+Keel must act as a proper Android HOME application.
+
+Requirements:
+
+- Correct HOME activity declaration.
+- Correct application launcher metadata.
+- Default-home selection.
+- Package-change monitoring.
+- Application launching.
+- Application shortcuts.
+- App information integration.
+- Supported uninstall integration.
+- Widget integration.
+- Work-profile support where supported.
+- Android private-space compatibility where the relevant platform APIs permit it.
+- App archive behavior support where available.
+
+The implementation must use official Android APIs wherever possible.
+
+Do not make the launcher dependent on hidden APIs for basic operation.
+
+---
+
+17. BACKUP, RESTORE AND MIGRATION
+
+A launcher must not lose the user's entire home screen configuration after an update.
+
+17.1 Backup content
+
+Save:
+
+- Workspace structure.
+- Icon positions.
+- App folders.
+- Folder contents.
+- Dock layout.
+- Home screen pages.
+- Grid dimensions.
+- Theme settings.
+- Individual icon overrides.
+- Individual label overrides.
+- Gesture configuration.
+- Drawer configuration.
+- Search settings.
+- Animation settings.
+- Other launcher preferences.
+
+17.2 Restore
+
+Provide:
+
+- Restore from local file.
+- Restore from a previously created backup.
+- Restore specific configuration categories.
+- Full restore.
+- Reset to defaults.
+- Restore preview.
+
+Show a summary of what will be changed before replacing the current layout.
+
+17.3 Data integrity
+
+Use a versioned backup format.
+
+Include schema version, validation and migration support.
+
+Do not overwrite a valid existing workspace when an imported backup is invalid.
+
+Keep the original backup intact after restoration.
+
+17.4 Optional migration
+
+Investigate compatibility importing from supported launcher backup formats, including Lawnchair and Nova, where their published formats and licensing allow it.
+
+Do not claim complete compatibility unless the imported layout has been verified.
+
+---
+
+18. DEVICE COMPATIBILITY CENTER
+
+The existing Keel health and help screen should become a proper diagnostic component.
+
+The provided screenshot establishes the initial device context:
+
+- Device: Xiaomi 23117RA68G.
+- Android: 16 / API 36.
+- ROM: HyperOS 3.0.
+- Default home app: Keel.
+- Shizuku bridge: optional.
+- Gesture workaround: currently required according to the prototype.
+
+Build a real compatibility dashboard.
+
+18.1 Diagnostics
+
+Display:
+
+Launcher status
+
+- Default home app.
+- Launcher activity availability.
+- Current configuration integrity.
+
+Navigation
+
+- Detected system navigation mode.
+- Native gesture compatibility.
+- System Back behavior.
+- Recents integration status.
+- Launcher-local gesture status.
+
+Background behavior
+
+- Battery restriction state where accessible.
+- Autostart configuration where accessible.
+- Background permission status where relevant.
+
+Optional integrations
+
+- Shizuku connection.
+- Accessibility permission.
+- Notification access.
+- Widget availability.
+
+18.2 Health screen design
+
+Every diagnostic item must contain:
+
+- Status.
+- Explanation.
+- Why it matters.
+- Recommended action.
+- Fix button if a safe supported action exists.
+
+Use the following status categories:
+
+- OK.
+- INFO.
+- WARNING.
+- UNSUPPORTED.
+- ACTION REQUIRED.
+
+18.3 Fix button requirements
+
+A Fix button must perform a real action or open the correct system settings page.
+
+It must not simply change a status label to OK.
+
+Before changing sensitive device settings, explain what the operation does and request confirmation.
+
+For example, battery restrictions should be explained as an optional reliability adjustment. Do not force unrestricted battery settings on every user.
+
+Shizuku must be optional.
+
+The launcher must remain functional with Shizuku disconnected or never installed.
+
+---
+
+19. PERFORMANCE AND RESOURCE MANAGEMENT
+
+The application must work smoothly on midrange devices.
+
+Target device hardware includes the MediaTek Helio G99 Ultra platform.
+
+Requirements:
+
+- Minimize startup time.
+- Cache application icons.
+- Avoid repeated package scans.
+- Load app drawer contents efficiently.
+- Perform database operations off the main thread.
+- Avoid unnecessary background services.
+- Avoid excessive memory allocation.
+- Avoid permanent polling.
+- Use efficient image decoding.
+- Reuse UI components.
+- Avoid unnecessary real-time blur.
+- Support variable refresh rates where possible.
+
+19.1 Performance targets
+
+Proposed acceptance targets on the primary device:
+
+Metric| Target
+Warm launcher return| No noticeable unnecessary delay
+Home interaction| Responsive to touch
+Workspace animation| Smooth at supported refresh rate
+App drawer| No visible blocking during normal scrolling
+App list refresh| Asynchronous, without freezing the home screen
+Settings changes| Immediate where possible
+Idle background activity| Minimal
+Startup recovery| Restore saved workspace without losing positions
+
+Measure actual performance instead of claiming that all targets are achieved.
+
+19.2 Battery efficiency
+
+The launcher should not run unnecessary background processes.
+
+Do not implement:
+
+- Continuous unnecessary polling.
+- Permanent wake locks.
+- Repeated full-package scanning.
+- Unnecessary network synchronization.
+- Constant expensive blur rendering.
+
+Use platform lifecycle callbacks and event-driven updates.
+
+---
+
+20. PRIVACY AND SECURITY
+
+Keel should be usable without creating an account.
+
+Core launcher functionality must be available offline.
+
+Requirements:
+
+- No mandatory registration.
+- No mandatory cloud synchronization.
+- No collection of application lists for advertising.
+- No automatic upload of workspace contents.
+- No hidden collection of contacts.
+- No collection of notification contents.
+- No silent permission requests.
+- No unnecessary AccessibilityService dependency.
+- No unnecessary storage permissions.
+
+All optional permissions must have a clear explanation.
+
+The application should request permissions only when the associated feature is enabled.
+
+Allow the user to revoke optional integrations without breaking the home screen.
+
+---
+
+21. ONBOARDING AND FIRST-RUN EXPERIENCE
+
+Create a polished first-run experience.
+
+Step 1: Welcome
+
+Display:
+
+- Keel identity.
+- Short product introduction.
+- Start button.
+
+Step 2: Set default launcher
+
+Explain how to set Keel as the Android default home app.
+
+Use the official default-app selection flow where supported.
+
+Step 3: Choose appearance
+
+Offer several presets:
+
+- Dark.
+- AMOLED.
+- Material.
+- Frosted Glass.
+- Custom.
+
+Step 4: Choose layout
+
+Offer predefined layouts and an advanced customization path.
+
+Step 5: Configure app drawer
+
+Allow users to choose:
+
+- Drawer layout.
+- Number of columns.
+- Sorting preference.
+- Label visibility.
+
+Step 6: Configure navigation
+
+Detect the current Android navigation state.
+
+Explain the difference between system navigation and launcher gestures.
+
+Do not claim native gesture support when the device does not provide it.
+
+Step 7: Finish
+
+Show the completed workspace.
+
+Do not interrupt the user with unnecessary permission requests.
+
+---
+
+22. TECHNICAL ARCHITECTURE
+
+The product must have a modular architecture.
+
+22.1 Main modules
+
+Launcher Core
+
+- Application entry point.
+- HOME activity.
+- Workspace lifecycle.
+- Launcher initialization.
+
+Workspace Engine
+
+- Pages.
+- Grid.
+- Icons.
+- Folders.
+- Drag and drop.
+- Widget positions.
+
+Application Repository
+
+- Installed apps.
+- App metadata.
+- Application changes.
+- Icon cache.
+
+App Drawer Engine
+
+- Drawer layout.
+- Categories.
+- Sorting.
+- Hidden-state configuration.
+- Folder management.
+
+Widget Host
+
+- Android AppWidget integration.
+- Widget configuration.
+- Resizing.
+- Placement.
+
+Customization Engine
+
+- Themes.
+- Icon customization.
+- Typography.
+- Colors.
+- Backgrounds.
+
+Gesture Engine
+
+- Gesture recognition.
+- Gesture configuration.
+- Action execution.
+- Conflict handling.
+
+Settings Engine
+
+- Persistent preferences.
+- Settings search.
+- Immediate application of settings.
+
+Search Engine
+
+- Local indexing.
+- Search providers.
+- Search result presentation.
+
+Backup Engine
+
+- Serialization.
+- Validation.
+- Migration.
+- Restore.
+
+Compatibility Engine
+
+- Device detection.
+- Navigation diagnostics.
+- Permission state.
+- OEM-specific recommendations.
+
+22.2 Recommended implementation approach
+
+Prefer native Android development using Kotlin and supported Android SDK components.
+
+Use a structured architecture with independent modules.
+
+Recommended technologies, subject to the existing project's compatibility:
+
+- Kotlin.
+- Android SDK.
+- Jetpack libraries.
+- Room for structured workspace data.
+- DataStore for persistent preferences.
+- AppWidgetHost and AppWidgetManager.
+- LauncherApps and PackageManager.
+- WindowInsets APIs.
+- Android-supported activity and permission APIs.
+
+The implementation must not become a web page packaged inside an APK.
+
+Native launcher components should handle application management, widgets, touch interactions and window navigation.
+
+22.3 Persistent data model
+
+At minimum, maintain structured records for:
+
+Application
+
+- Package identity.
+- Activity/component identity.
+- Display label.
+- Icon reference.
+- Custom icon reference.
+- Custom label.
+- Hidden state.
+- Category.
+
+Workspace item
+
+- Stable item ID.
+- Item type.
+- Page ID.
+- Grid position.
+- Grid span.
+- Associated application or widget identity.
+
+Folder
+
+- Folder ID.
+- Name.
+- Icon.
+- Appearance.
+- App membership.
+- Sorting order.
+
+Gesture binding
+
+- Gesture ID.
+- Gesture type.
+- Activation area.
+- Selected action.
+- Required permission.
+- Enabled state.
+
+Theme
+
+- Theme ID.
+- Color palette.
+- Typography.
+- Surface style.
+- Shape settings.
+- Animation profile.
+
+Launcher settings
+
+- Setting identifier.
+- Persisted value.
+- Schema version.
+- Related module.
+
+Use stable identifiers so application changes do not randomly break workspace layouts.
+
+---
+
+23. REQUIRED USER INTERFACE SCREENS
+
+The implementation must include the following actual screens.
+
+Screen| Required functionality
+Home screen| Workspace and widgets
+App drawer| Search, sorting and application listing
+Folder view| Application organization
+App customization| Individual icon and label editing
+Keel Settings| Main settings dashboard
+Appearance| Full theme controls
+Home screen settings| Grid and layout
+App drawer settings| Drawer customization
+Dock settings| Dock configuration
+Icon settings| Icon-pack and per-app management
+Gesture settings| Gesture mapping
+Navigation diagnostics| System compatibility
+Widget manager| Widget browsing
+Search settings| Search configuration
+Animation settings| Motion configuration
+Backup and restore| Import and export
+Privacy and permissions| Optional integration management
+Health and help| Device troubleshooting
+About| Version and developer information
+
+No screen may be represented by an empty placeholder.
+
+---
+
+24. PRIORITY AND IMPLEMENTATION ROADMAP
+
+Do not attempt to develop every advanced feature simultaneously.
+
+Build the foundation first.
+
+PHASE 1: CORE LAUNCHER FOUNDATION
+
+Priority: P0 / Release blocking.
+
+Implement:
+
+- Correct Android HOME activity.
+- Default launcher selection.
+- Persistent workspace.
+- Application discovery.
+- Application launching.
+- Home screen pages.
+- Grid system.
+- Drag and drop.
+- Basic app drawer.
+- Dock.
+- Folder creation.
+- Functional settings dashboard.
+- Persistent settings.
+- Basic theme engine.
+- Native navigation diagnostics.
+
+Completion requirement: Keel must behave like an actual usable Android launcher, not a prototype.
+
+PHASE 2: CUSTOMIZATION ENGINE
+
+Priority: P1.
+
+Implement:
+
+- Individual app icon changes.
+- Individual application labels.
+- Icon packs.
+- Themed icons.
+- Folder customization.
+- Advanced home grid.
+- Full drawer customization.
+- Dock customization.
+- Custom fonts.
+- Colors.
+- AMOLED theme.
+- Frosted glass theme.
+- Animation controls.
+- Gesture mapping.
+
+Completion requirement: A user should be able to personalize almost every visible launcher component without terminal commands.
+
+PHASE 3: ADVANCED FUNCTIONALITY
+
+Priority: P1.
+
+Implement:
+
+- Widget hosting.
+- Widget resizing.
+- Search.
+- App drawer folders.
+- App categories.
+- Hidden applications.
+- Notification indicators.
+- Workspace shortcuts.
+- Per-app configuration.
+- Backup and restore.
+- Settings search.
+
+Completion requirement: Core productivity and organization features must be fully usable.
+
+PHASE 4: PLATFORM INTEGRATION
+
+Priority: P1/P2 depending on device.
+
+Implement:
+
+- Android navigation compatibility checks.
+- OEM compatibility profiles.
+- Accessibility integration for explicitly enabled supported actions.
+- Optional Shizuku diagnostics.
+- System settings shortcuts.
+- Work-profile behavior.
+- Private-space compatibility where supported.
+- Recents integration where officially supported.
+
+Completion requirement: Unsupported features must degrade gracefully, with clear explanations.
+
+PHASE 5: PREMIUM EXPERIENCE
+
+Priority: P2.
+
+Implement:
+
+- Advanced visual effects.
+- Custom animations.
+- Additional themes.
+- Workspace presets.
+- Custom search providers.
+- Advanced folder behavior.
+- Home-screen layout import.
+- Additional widget presentation options.
+- Advanced performance optimizations.
+
+Completion requirement: The product should feel visually polished without compromising stability.
+
+PHASE 6: STABILITY AND RELEASE
+
+Priority: P0 before public release.
+
+Implement:
+
+- Automated tests.
+- Device testing.
+- Backup recovery tests.
+- Performance profiling.
+- Accessibility testing.
+- Crash handling.
+- Permission testing.
+- Configuration migration.
+- Regression testing.
+
+Completion requirement: Every advertised feature must have passed its relevant acceptance tests.
+
+---
+
+25. CRITICAL BUGS IN THE CURRENT PROTOTYPE
+
+These are the problems that must be addressed before adding more advanced features.
+
+BUG 001: GESTURE NAVIGATION IS NOT FUNCTIONAL
+
+Current behavior:
+
+- Button navigation disappears.
+- A gesture navigation indicator appears.
+- Swiping does not trigger the expected navigation actions.
+
+Expected behavior:
+
+- Determine whether Android actually supports native gesture navigation with Keel.
+- Never use the appearance of a gesture pill as evidence of functional system navigation.
+- Separate internal launcher gestures from Android system navigation.
+- Implement working local gestures.
+- Preserve a reliable system navigation fallback.
+- Display accurate diagnostic information.
+
+Priority: Critical.
+
+BUG 002: NO COMPLETE SETTINGS APPLICATION
+
+Current behavior:
+
+The application has limited or missing configuration screens.
+
+Expected behavior:
+
+A fully functional Keel Settings interface containing all sections defined in this PRD.
+
+Every exposed setting must save and apply correctly.
+
+Priority: Critical.
+
+BUG 003: INSUFFICIENT APP CUSTOMIZATION
+
+Current behavior:
+
+Users cannot sufficiently customize application icons, labels and their appearance.
+
+Expected behavior:
+
+A dedicated individual app customization interface with persistent overrides.
+
+Priority: High.
+
+BUG 004: BASIC APP DRAWER
+
+Current behavior:
+
+The app drawer behaves as a simple application listing.
+
+Expected behavior:
+
+A configurable drawer with search, folders, categories, sorting, icon control and application management.
+
+Priority: High.
+
+BUG 005: INCOMPLETE VISUAL CUSTOMIZATION
+
+Current behavior:
+
+The launcher does not offer a complete theme and interface configuration system.
+
+Expected behavior:
+
+A consistent theme engine covering both the launcher workspace and its own settings interface.
+
+Priority: High.
+
+BUG 006: INCOMPLETE DIAGNOSTICS
+
+Current behavior:
+
+The health screen identifies some device conditions but does not establish that the suggested navigation fix actually works.
+
+Expected behavior:
+
+Accurate device checks, actionable troubleshooting and verified results.
+
+Priority: High.
+
+BUG 007: CONFIGURATION PERSISTENCE
+
+Expected behavior:
+
+All workspace, folder, icon, theme and gesture configurations must remain intact after:
+
+- Closing the launcher.
+- Restarting the launcher.
+- Restarting the phone.
+- Updating the application.
+- Restoring a backup.
+
+Priority: Critical.
+
+---
+
+26. ACCEPTANCE TESTING
+
+The product cannot be considered complete merely because the application builds successfully.
+
+Run these tests.
+
+Home screen tests
+
+- Add an application to home.
+- Move it.
+- Change its icon.
+- Change its label.
+- Create a folder.
+- Move the folder.
+- Add multiple pages.
+- Change grid dimensions.
+- Restart Keel.
+- Verify the layout remains correct.
+
+App drawer tests
+
+- Launch every application.
+- Search for an application.
+- Hide and unhide an application.
+- Change sorting.
+- Create an app drawer folder.
+- Move applications between folders.
+- Install an application.
+- Uninstall an application.
+- Verify the drawer refreshes correctly.
+
+Settings tests
+
+- Change the theme.
+- Change icon size.
+- Change grid dimensions.
+- Change dock visibility.
+- Change drawer columns.
+- Change animation duration.
+- Restart Keel.
+- Verify all settings persist.
+
+Gesture tests
+
+Test independently:
+
+- Swipe up inside the home screen.
+- Swipe down inside the home screen.
+- Double tap.
+- Long press.
+- Two-finger gesture.
+- Pinch gesture.
+- Android Back.
+- Android Home.
+- Android Recents.
+
+Repeat on the Xiaomi HyperOS test device.
+
+A failed system gesture test must not automatically invalidate working launcher-local gestures. Record the actual result and cause.
+
+Widget tests
+
+- Add a widget.
+- Complete its setup.
+- Resize it.
+- Move it.
+- Restart the launcher.
+- Verify its placement.
+- Remove it.
+
+Backup tests
+
+- Create a backup.
+- Change the entire home screen layout.
+- Restore the backup.
+- Verify all restorable elements.
+- Attempt to load an invalid backup.
+- Verify the current workspace remains safe.
+
+Performance tests
+
+- Open the launcher from multiple applications.
+- Scroll through a large application list.
+- Switch home pages.
+- Open and close folders.
+- Open settings.
+- Use multiple widgets.
+- Run at supported display refresh rates.
+- Observe memory and battery behavior.
+
+---
+
+27. DEFINITION OF DONE
+
+Keel Launcher is ready for its first serious release only when:
+
+1. It works as a default Android home application.
+2. The workspace is persistent.
+3. The app drawer is fully functional.
+4. Folders work.
+5. Individual apps can be customized.
+6. The dock is configurable.
+7. The settings interface is complete.
+8. Settings persist after restarting.
+9. Widgets work.
+10. Themes work throughout the application.
+11. Launcher-local gestures work.
+12. System navigation limitations are correctly identified.
+13. Diagnostics report accurate results.
+14. Backup and restore work.
+15. There are no dead settings buttons.
+16. Normal operation does not require Shizuku.
+17. The launcher works offline for its core functionality.
+18. Performance is acceptable on the primary test device.
+
+A visually attractive home screen does not compensate for missing functionality.
+
+---
+
+28. INSTRUCTIONS FOR THE DEVELOPMENT AGENT
+
+The following instructions are mandatory.
+
+You are developing Keel Launcher as a complete Android launcher, not a decorative home screen mockup.
+
+First inspect the existing project and identify the currently working modules, incomplete modules and nonfunctional placeholder features.
+
+Do not blindly recreate the entire project if working components already exist.
+
+Implement the product requirements in the order defined by the roadmap.
+
+Development rules
+
+1. Do not create buttons that perform no action.
+2. Do not create settings that only change their visual state.
+3. Do not hardcode application listings.
+4. Do not use mock application data in production.
+5. Do not fake native Android gesture navigation.
+6. Do not hide system navigation elements merely to create a cosmetic effect.
+7. Do not require Shizuku for normal launcher operation.
+8. Do not introduce unnecessary root requirements.
+9. Do not store settings only in temporary memory.
+10. Do not lose the user's workspace after restarting.
+11. Do not rebuild application icons on every frame.
+12. Do not make the launcher dependent on unnecessary background services.
+13. Do not request permissions without a feature requiring them.
+14. Do not leave empty settings pages or unfinished controls.
+15. Do not claim a feature is supported until it has been tested.
+
+Implementation workflow
+
+For each feature:
+
+1. Implement the underlying functionality.
+2. Build the user interface.
+3. Connect its settings to persistent storage.
+4. Test the feature.
+5. Test it after restarting the launcher.
+6. Test it on the primary Xiaomi device.
+7. Resolve errors before moving to the next dependent feature.
+
+Maintain a feature completion report with:
+
+- Implemented.
+- Partially implemented.
+- Not implemented.
+- Blocked by Android.
+- Blocked by manufacturer software.
+- Requires optional permission.
+- Tested and verified.
+
+Required deliverables
+
+- Complete working Android launcher.
+- Complete settings interface.
+- Working customization engine.
+- Functional app drawer.
+- Functional workspace.
+- Gesture compatibility diagnostics.
+- Device compatibility screen.
+- Persistent configuration.
+- Backup and restore.
+- Buildable source project.
+- Release APK.
+- List of known limitations.
+- Evidence of completed acceptance tests.
+
+Final development objective:
+
+Keel should feel like a complete Android launcher with the customization depth of established launchers, a coherent modern visual design, reliable everyday functionality, and honest platform compatibility.
+
+Do not prioritize adding hundreds of superficial toggles over implementing a smaller number of complete, reliable features.
+
+The goal is a genuinely better launcher, not a larger settings screen.
+
+---
+
+END OF PRODUCT REQUIREMENTS DOCUMENT

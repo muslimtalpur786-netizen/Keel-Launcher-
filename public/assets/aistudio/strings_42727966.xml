@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Keel</string>
+    <string name="hint_swipe_up">Swipe up for apps</string>
+    <string name="search_hint">Search apps</string>
+    <string name="safe_banner">Safe mode: Keel crashed repeatedly, so defaults are loaded. Tap to recover.</string>
+    <string name="health_title">Keel health &amp; keelp</string>
+    <string name="btn_set_default">Set Keel as home app</string>
+    <string name="btn_copy_report">Copy debug report</string>
+    <string name="btn_exit_safe">Exit safe mode</string>
+    <string name="btn_fix">Fix</string>
+</resources>
