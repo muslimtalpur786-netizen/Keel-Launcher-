@@ -62,6 +62,20 @@ object OemFixCatalog {
             commandId = ShizukuCommandId.HYPEROS_AUTOSTART_OPS,
             families = setOf(OemFamily.HYPEROS, OemFamily.MIUI),
         ),
+        OemFixRule(
+            id = "notification_badges",
+            title = "Enable notification dot listener",
+            detail = "Authorizes Keel's local BadgeListenerService without opening Restricted Settings.",
+            commandId = ShizukuCommandId.ENABLE_NOTIFICATION_BADGES,
+            families = null,
+        ),
+        OemFixRule(
+            id = "peak_refresh_120",
+            title = "Unlock smooth 120Hz & 0.5x scales",
+            detail = "Sets peak_refresh_rate=120.0 and crisp 0.5x transition scales on HyperOS & high-refresh phones.",
+            commandId = ShizukuCommandId.UNLOCK_PEAK_REFRESH,
+            families = setOf(OemFamily.HYPEROS, OemFamily.MIUI),
+        ),
     )
 
     fun forFamily(family: OemFamily): List<OemFixRule> =

@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">Keel</string>
     <string name="hint_swipe_up">Swipe up for all apps</string>
-    <string name="search_hint">Search apps or calculate (e.g. 24*15)</string>
+    <string name="search_hint">Search apps…</string>
     <string name="safe_banner">Safe mode: Keel crashed repeatedly, so defaults are loaded. Tap to recover.</string>
     <string name="health_title">Keel health &amp; help</string>
     <string name="btn_set_default">Set Keel as home app</string>

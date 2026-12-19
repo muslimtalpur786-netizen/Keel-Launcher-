@@ -14,6 +14,7 @@ import android.os.Looper
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
+import android.view.VelocityTracker
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -29,6 +30,7 @@ import androidx.recyclerview.widget.PagerSnapHelper
 import androidx.recyclerview.widget.RecyclerView
 import dev.keel.launcher.KeelApp
 import dev.keel.launcher.R
+import dev.keel.launcher.core.anim.KeelAnimator
 import dev.keel.launcher.core.anim.SpringPhysics
 import dev.keel.launcher.core.apps.AppCategories
 import dev.keel.launcher.core.device.DeviceAdaptationEngine
@@ -63,7 +65,9 @@ class HomeActivity : Activity() {
     private val markStable = Runnable { guard.markStable() }
     private var allApps: List<AppEntry> = emptyList(); private var config = KeelConfig()
     private var currentPage = 0; private var editMode = false; private var pendingIconPkg: String? = null
-    private var twoFingerStartY = 0f; private var dragDownX = 0f; private var dragDownY = 0f; private var interactiveDrawerDrag = false
+    private var twoFingerStartY = 0f; private var dragDownX = 0f; private var dragDownY = 0f
+    private var interactiveDrawerDrag = false; private var velocityTracker: VelocityTracker? = null
+    private var firstRender = true
     private val openCustomize: (AppEntry, Int) -> Unit = { app, pg -> AppCustomizeDialog.show(this, app, config, pg, ::pickCustomIcon) { saveConfig(it) } }
     private val packageReceiver = object : BroadcastReceiver() { override fun onReceive(context: Context?, intent: Intent?) = reload() }
 
@@ -104,7 +108,7 @@ class HomeActivity : Activity() {
             findViewById(R.id.drawerSearchPill), findViewById(R.id.search), findViewById(R.id.clearSearch),
             findViewById(R.id.btnDrawerOverflow), findViewById(R.id.categoryScroll),
             findViewById(R.id.categoryChips), findViewById(R.id.historyRow), findViewById(R.id.calcResult),
-            findViewById(R.id.webSearchCard), findViewById(R.id.appGrid), drawerAdapter, ::launch, ::saveConfig,
+            findViewById(R.id.webSearchCard), findViewById(R.id.appGrid), drawerAdapter, ::launch, ::saveConfig, homeContent,
         ).also { it.bind() }
 
         wireControls(); setupGestures()
@@ -117,8 +121,8 @@ class HomeActivity : Activity() {
     private fun wireControls() {
         qsbAbove.setOnClickListener { drawerCtrl.open(true) }; qsbBelow.setOnClickListener { drawerCtrl.open(true) }
         findViewById<View>(R.id.btnOpenDrawer).setOnClickListener { drawerCtrl.open() }
-        findViewById<View>(R.id.btnQuickSettings).setOnClickListener { startActivity(Intent(this, KeelSettingsActivity::class.java)) }
-        findViewById<View>(R.id.btnQuickHealth).setOnClickListener { startActivity(Intent(this, HealthActivity::class.java)) }
+        findViewById<View>(R.id.btnQuickSettings).setOnClickListener { startActivity(Intent(this, KeelSettingsActivity::class.java)); KeelAnimator.applyOpenTransition(this) }
+        findViewById<View>(R.id.btnQuickHealth).setOnClickListener { startActivity(Intent(this, HealthActivity::class.java)); KeelAnimator.applyOpenTransition(this) }
         findViewById<View>(R.id.btnEditAddApp).setOnClickListener { HomeWorkspaceDialogs.pickAppForPage(this, allApps, config, currentPage, ::saveConfig) }
         findViewById<View>(R.id.btnEditAddFolder).setOnClickListener { HomeWorkspaceDialogs.createNewFolder(this, config, currentPage, ::saveConfig) }
         findViewById<View>(R.id.btnEditAddWidget).setOnClickListener { startWidgetPick() }
@@ -168,23 +172,40 @@ class HomeActivity : Activity() {
         if (!drawerCtrl.isOpen) {
             scaleDetector.onTouchEvent(ev)
             when (ev.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { dragDownX = ev.rawX; dragDownY = ev.rawY; interactiveDrawerDrag = false }
-                MotionEvent.ACTION_MOVE -> if (ev.pointerCount == 1) {
-                    val dx = ev.rawX - dragDownX; val dy = ev.rawY - dragDownY
-                    if (config.swipeUpAction == "APP_DRAWER" && dy < -dpInt(24) && abs(dy) > abs(dx) * 1.3f) {
-                        if (!interactiveDrawerDrag) { interactiveDrawerDrag = true; drawerCtrl.beginInteractiveOpen() }
-                        val h = resources.displayMetrics.heightPixels.toFloat()
-                        drawerCtrl.updateInteractiveDrag((h + dy).coerceIn(0f, h))
-                    } else if (!interactiveDrawerDrag && abs(dx) > dpInt(16) && abs(dx) > abs(dy)) {
-                        val edge = (dx > 0 && !homePager.canScrollHorizontally(-1)) || (dx < 0 && !homePager.canScrollHorizontally(1))
-                        if (edge && !config.reducedMotion) homePager.translationX = SpringPhysics.dampOverscroll(dx, dpInt(72).toFloat())
+                MotionEvent.ACTION_DOWN -> {
+                    dragDownX = ev.rawX; dragDownY = ev.rawY; interactiveDrawerDrag = false
+                    velocityTracker?.recycle(); velocityTracker = VelocityTracker.obtain()?.also { it.addMovement(ev) }
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    velocityTracker?.addMovement(ev)
+                    if (ev.pointerCount == 1) {
+                        val dx = ev.rawX - dragDownX; val dy = ev.rawY - dragDownY
+                        if (config.swipeUpAction == "APP_DRAWER" && dy < -dpInt(22) && abs(dy) > abs(dx) * 1.25f) {
+                            if (!interactiveDrawerDrag) {
+                                interactiveDrawerDrag = true
+                                val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+                                super.dispatchTouchEvent(cancel); cancel.recycle()
+                                drawerCtrl.beginInteractiveOpen()
+                            }
+                            val h = resources.displayMetrics.heightPixels.toFloat()
+                            drawerCtrl.updateInteractiveDrag((h + dy).coerceIn(0f, h))
+                            return true
+                        } else if (!interactiveDrawerDrag && abs(dx) > dpInt(16) && abs(dx) > abs(dy)) {
+                            val edge = (dx > 0 && !homePager.canScrollHorizontally(-1)) || (dx < 0 && !homePager.canScrollHorizontally(1))
+                            if (edge && !config.reducedMotion) homePager.translationX = SpringPhysics.dampOverscroll(dx, dpInt(72).toFloat())
+                        }
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    velocityTracker?.addMovement(ev); velocityTracker?.computeCurrentVelocity(1000)
+                    val vy = velocityTracker?.yVelocity ?: 0f
+                    velocityTracker?.recycle(); velocityTracker = null
                     SpringPhysics.springBackX(homePager, config.reducedMotion)
                     if (interactiveDrawerDrag) {
                         interactiveDrawerDrag = false
-                        drawerCtrl.settleInteractiveDrag((dragDownY - ev.rawY) < resources.displayMetrics.heightPixels * 0.14f); return true
+                        val draggedEnough = (dragDownY - ev.rawY) > resources.displayMetrics.heightPixels * 0.13f
+                        drawerCtrl.settleInteractiveDrag(shouldClose = !(draggedEnough || vy < -FLING_SPEED))
+                        return true
                     }
                 }
             }
@@ -199,15 +220,12 @@ class HomeActivity : Activity() {
     }
 
     override fun onStart() {
-        super.onStart()
-        try { widgetHost.startListening() } catch (_: Exception) { }
+        super.onStart(); try { widgetHost.startListening() } catch (_: Exception) { }
         val f = IntentFilter().apply { addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_REMOVED); addAction(Intent.ACTION_PACKAGE_CHANGED); addDataScheme("package") }
         ContextCompat.registerReceiver(this, packageReceiver, f, ContextCompat.RECEIVER_EXPORTED)
         safeBanner.visibility = if (guard.isSafeMode) View.VISIBLE else View.GONE
-        config = if (guard.isSafeMode) KeelConfig() else store.load()
-        applyVisualConfig(); reload()
+        config = if (guard.isSafeMode) KeelConfig() else store.load(); applyVisualConfig(); reload()
     }
-
     override fun onResume() { super.onResume(); glance.refresh(); handler.postDelayed(markStable, STABLE_AFTER_MS) }
     override fun onPause() { QuickActionBubble.dismiss(); handler.removeCallbacks(markStable); super.onPause() }
     override fun onStop() {
@@ -215,6 +233,7 @@ class HomeActivity : Activity() {
         try { unregisterReceiver(packageReceiver) } catch (_: IllegalArgumentException) { }; super.onStop()
     }
     override fun onDestroy() {
+        velocityTracker?.recycle(); velocityTracker = null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) backCallback?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
         repo.close(); super.onDestroy()
     }
@@ -228,37 +247,29 @@ class HomeActivity : Activity() {
     }
     private fun applyVisualConfig() {
         glance.visibility = if (config.showAtAGlance) View.VISIBLE else View.GONE; clock.visibility = if (config.showClock) View.VISIBLE else View.GONE
-        qsbAbove.visibility = if (config.searchPlacement == "ABOVE_DOCK") View.VISIBLE else View.GONE
-        qsbBelow.visibility = if (config.searchPlacement == "BELOW_DOCK") View.VISIBLE else View.GONE
+        qsbAbove.visibility = if (config.searchPlacement == "ABOVE_DOCK") View.VISIBLE else View.GONE; qsbBelow.visibility = if (config.searchPlacement == "BELOW_DOCK") View.VISIBLE else View.GONE
+        val p = ThemeEngine.resolve(this, config)
+        findViewById<View>(R.id.btnQuickHealth).background = ThemeEngine.iconBtnSurface(this, p); findViewById<View>(R.id.btnQuickSettings).background = ThemeEngine.iconBtnSurface(this, p)
         HomeDockRenderer.styleSearchBar(this, qsbAbove, config); HomeDockRenderer.styleSearchBar(this, qsbBelow, config); HomeDockRenderer.styleSearchBar(this, editBar, config)
         devOverlay.visibility = if (config.devOverlay) View.VISIBLE else View.GONE
         if (config.devOverlay) devOverlay.text = "${config.themeMode} · ${allApps.size} apps · ${DeviceAdaptationEngine.current()?.summary().orEmpty()}"
         ViewCompat.requestApplyInsets(root); ThemeEngine.clearBlur(homeContent); ThemeEngine.clearBlur(homePager); ThemeEngine.clearBlur(dock)
-        ThemeEngine.applyWallpaperBlur(window, if (drawerCtrl.isOpen) config.blurAmount else 0, config.reducedMotion)
-        drawerCtrl.updateState(config, allApps)
+        ThemeEngine.applyWallpaperBlur(window, if (drawerCtrl.isOpen) config.blurAmount else 0, config.reducedMotion); drawerCtrl.updateState(config, allApps)
     }
-
     private fun reload() = repo.refresh { list ->
         if (isDestroyed || isFinishing) return@refresh; allApps = list
         if (config.dock.isEmpty() && list.isNotEmpty() && !guard.isSafeMode) {
             val p1 = list.drop(4).take(8).map { it.pkg }; val p2 = list.drop(12).take(8).map { it.pkg }
-            config = config.copy(dock = list.take(4).map { it.pkg }, homePkgs = p1, pages = if (p2.isEmpty()) listOf(p1) else listOf(p1, p2))
-            store.save(config)
+            config = config.copy(dock = list.take(4).map { it.pkg }, homePkgs = p1, pages = if (p2.isEmpty()) listOf(p1) else listOf(p1, p2)); store.save(config)
         }
         drawerCtrl.updateState(config, allApps); renderAll()
+        if (firstRender) { firstRender = false; KeelAnimator.reveal(glance, config.reducedMotion, 20L); KeelAnimator.reveal(clock, config.reducedMotion, 60L); KeelAnimator.reveal(dock, config.reducedMotion, 100L) }
     }
-    private fun renderAll() { pagerAdapter.update(config.effectivePages(), allApps, config, editMode); renderPageDots(); renderDock() }
+    private fun renderAll() { pagerAdapter.update(config.effectivePages(), allApps, config, editMode, firstRender); renderPageDots(); renderDock() }
     private fun renderPageDots() = HomeDockRenderer.renderPageDots(this, pageDots, config, currentPage) { homePager.smoothScrollToPosition(it) }
     private fun renderDock() = HomeDockRenderer.renderDock(this, dock, allApps, config, currentPage, ::launch, ::pickCustomIcon, openCustomize, ::saveConfig)
-    private fun pickCustomIcon(pkg: String) {
-        pendingIconPkg = pkg
-        try { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), REQ_PICK_ICON) } catch (_: Exception) { }
-    }
-    private fun startWidgetPick() {
-        val id = widgetHost.allocateAppWidgetId()
-        try { startActivityForResult(Intent(AppWidgetManager.ACTION_APPWIDGET_PICK).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id), REQ_PICK_WIDGET) }
-        catch (_: Exception) { widgetHost.deleteAppWidgetId(id) }
-    }
+    private fun pickCustomIcon(pkg: String) { pendingIconPkg = pkg; try { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), REQ_PICK_ICON) } catch (_: Exception) { } }
+    private fun startWidgetPick() { val id = widgetHost.allocateAppWidgetId(); try { startActivityForResult(Intent(AppWidgetManager.ACTION_APPWIDGET_PICK).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id), REQ_PICK_WIDGET) } catch (_: Exception) { widgetHost.deleteAppWidgetId(id) } }
 
     @Deprecated("Framework callback")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -272,14 +283,12 @@ class HomeActivity : Activity() {
             else widgetHost.deleteAppWidgetId(id)
         }
     }
-
     private fun launch(app: AppEntry) {
         AppCategories.recordLaunch(this, app.pkg)
         try { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(app.component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) }
         catch (_: Exception) { Toast.makeText(this, "Can't open ${app.label}", Toast.LENGTH_SHORT).show(); reload() }
         drawerCtrl.close()
     }
-
     private fun dpInt(v: Int): Int = (v * resources.displayMetrics.density).toInt()
     private companion object { const val FLING_SPEED = 900f; const val STABLE_AFTER_MS = 5_000L; const val WIDGET_HOST_ID = 1024; const val REQ_PICK_WIDGET = 2001; const val REQ_PICK_ICON = 2002 }
 }

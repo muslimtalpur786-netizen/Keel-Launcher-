@@ -1,5 +1,6 @@
 package dev.keel.launcher.home
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -11,6 +12,7 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.keel.launcher.core.anim.KeelAnimator
 import dev.keel.launcher.core.anim.SpringPhysics
 import dev.keel.launcher.core.haptics.HapticEngine
 import dev.keel.launcher.core.healer.IconShape
@@ -21,7 +23,7 @@ import dev.keel.launcher.ui.IconShapeMask
 
 /**
  * Renders the unlocked Liquid Glass dock (drag any app in or out, pill vs. edge-to-edge, hide completely),
- * matching search pills, and spring-animated page indicators.
+ * matching search pills, and smoothly morphing spring-animated page indicators.
  */
 object HomeDockRenderer {
     fun styleSearchBar(activity: Activity, view: View, config: KeelConfig) {
@@ -49,9 +51,8 @@ object HomeDockRenderer {
         val lp = dock.layoutParams as? ViewGroup.MarginLayoutParams
         if (lp != null) {
             lp.height = (config.dockHeightDp.coerceIn(58, 108) * d).toInt()
-            val side = if (config.dockEdgeToEdge) 0 else 0
-            lp.marginStart = side
-            lp.marginEnd = side
+            lp.marginStart = 0
+            lp.marginEnd = 0
             dock.layoutParams = lp
         }
         val p = (config.dockPaddingDp.coerceIn(2, 24) * d).toInt()
@@ -59,7 +60,6 @@ object HomeDockRenderer {
         dock.background = if (config.showDockBg) ThemeEngine.dockBackground(activity, config, palette) else null
         dock.elevation = if (config.showDockBg && config.dockStyle != "TRANSPARENT") 8f * d else 0f
 
-        // Accept apps dragged straight into the dock from Home or App Drawer.
         dock.setOnDragListener { _, ev ->
             when (ev.action) {
                 DragEvent.ACTION_DRAG_STARTED -> true
@@ -70,7 +70,7 @@ object HomeDockRenderer {
                         palette = palette,
                         radiusDp = config.dockRadiusDp.coerceIn(0, 36).toFloat(),
                         tintRgb = palette.accent and 0xFFFFFF,
-                        fillAlpha = 0x55,
+                        fillAlpha = 0x50,
                         strokeColor = palette.accent,
                         edgeToEdge = config.dockEdgeToEdge,
                     )
@@ -85,6 +85,7 @@ object HomeDockRenderer {
                     dock.background = if (config.showDockBg) ThemeEngine.dockBackground(activity, config, palette) else null
                     val (pkg, srcTag) = HomeDragHelper.parseDrag(ev) ?: return@setOnDragListener false
                     onSave(HomeDragHelper.pinToDock(config, pkg, srcTag))
+                    KeelAnimator.snapPop(dock, config.reducedMotion)
                     HapticEngine.gridSnap(dock, config.hapticEnabled)
                     true
                 }
@@ -132,7 +133,7 @@ object HomeDockRenderer {
                     if (config.workspaceLocked) {
                         QuickActionBubble.show(activity, v, app, config, currentPage, true, onPickIcon, onCustomizeApp, onSave)
                     } else {
-                        HomeDragHelper.startAppDrag(v, icon, app.pkg, HomeDragHelper.SRC_DOCK) {
+                        HomeDragHelper.startAppDrag(v, icon, app.pkg, HomeDragHelper.SRC_DOCK, config.reducedMotion) {
                             QuickActionBubble.show(activity, v, app, config, currentPage, true, onPickIcon, onCustomizeApp, onSave)
                         }
                     }
@@ -160,7 +161,6 @@ object HomeDockRenderer {
         currentPage: Int,
         onSelectPage: (Int) -> Unit,
     ) {
-        pageDots.removeAllViews()
         if (config.pageIndicatorStyle == "HIDDEN") {
             pageDots.visibility = View.GONE
             return
@@ -168,21 +168,56 @@ object HomeDockRenderer {
         pageDots.visibility = View.VISIBLE
         val d = activity.resources.displayMetrics.density
         val palette = ThemeEngine.resolve(activity, config)
-        for (i in 0 until maxOf(1, config.effectivePages().size)) {
-            val active = i == currentPage
-            val v = View(activity).apply {
-                background = GradientDrawable().apply {
-                    cornerRadius = 6 * d
-                    setColor(if (active) palette.accent else 0x55FFFFFF)
+        val count = maxOf(1, config.effectivePages().size)
+        val activeW = ((if (config.pageIndicatorStyle == "LINE") 24 else 16) * d).toInt()
+        val inactiveW = (6 * d).toInt()
+        val h = (6 * d).toInt()
+
+        if (pageDots.childCount != count) {
+            pageDots.removeAllViews()
+            for (i in 0 until count) {
+                val active = i == currentPage
+                val v = View(activity).apply {
+                    background = GradientDrawable().apply {
+                        cornerRadius = 6 * d
+                        setColor(if (active) palette.accent else 0x55FFFFFF)
+                    }
+                    setOnClickListener {
+                        HapticEngine.tabSwitch(this, config.hapticEnabled)
+                        onSelectPage(i)
+                    }
                 }
-                setOnClickListener {
-                    HapticEngine.tabSwitch(this, config.hapticEnabled)
-                    onSelectPage(i)
+                pageDots.addView(v, LinearLayout.LayoutParams(if (active) activeW else inactiveW, h).apply {
+                    setMargins((4 * d).toInt(), 0, (4 * d).toInt(), 0)
+                })
+            }
+            return
+        }
+
+        // Smoothly morph existing pills without rebuilding the strip.
+        for (i in 0 until count) {
+            val v = pageDots.getChildAt(i) ?: continue
+            val active = i == currentPage
+            (v.background as? GradientDrawable)?.setColor(if (active) palette.accent else 0x55FFFFFF)
+            val lp = v.layoutParams as LinearLayout.LayoutParams
+            val targetW = if (active) activeW else inactiveW
+            if (lp.width != targetW) {
+                if (config.reducedMotion) {
+                    lp.width = targetW
+                    v.layoutParams = lp
+                } else {
+                    ValueAnimator.ofInt(lp.width, targetW).apply {
+                        duration = 220L
+                        interpolator = SpringPhysics.SNAPPY
+                        addUpdateListener { anim ->
+                            lp.width = anim.animatedValue as Int
+                            v.layoutParams = lp
+                        }
+                        start()
+                    }
                 }
             }
-            val w = if (config.pageIndicatorStyle == "LINE" && active) (22 * d).toInt() else ((if (active) 10 else 6) * d).toInt()
-            val h = (6 * d).toInt()
-            pageDots.addView(v, LinearLayout.LayoutParams(w, h).apply { setMargins((4 * d).toInt(), 0, (4 * d).toInt(), 0) })
+            v.animate().alpha(if (active) 1f else 0.72f).setDuration(if (config.reducedMotion) 0L else 180L).start()
         }
     }
 }

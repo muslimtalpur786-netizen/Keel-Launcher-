@@ -6,6 +6,7 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
@@ -21,6 +22,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import dev.keel.launcher.R
+import dev.keel.launcher.core.anim.KeelAnimator
 import dev.keel.launcher.core.compat.DeviceProfile
 import dev.keel.launcher.core.haptics.HapticEngine
 import dev.keel.launcher.core.healer.BackupManager
@@ -38,24 +40,25 @@ class KeelSettingsActivity : Activity(), SettingsRenderer {
     private var currentPalette: KeelPalette? = null
     private var currentGroup: LinearLayout? = null
     private var pendingSectionTitle: String? = null
+    private var animateInitial = true
     private val profile by lazy { DeviceProfile.detect() }
 
+    @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.navigationBarColor = Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
         setContentView(R.layout.activity_keel_settings)
-        store = ConfigStore(this)
-        config = store.load()
-        list = findViewById(R.id.settingsList)
-        search = findViewById(R.id.settingsSearch)
-
+        store = ConfigStore(this); config = store.load()
+        list = findViewById(R.id.settingsList); search = findViewById(R.id.settingsSearch)
         findViewById<View>(R.id.btnSettingsBack).setOnClickListener { finish() }
 
-        val content = findViewById<View>(R.id.settingsContent)
-        val padH = dp(16)
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.settingsRoot)) { _, insets ->
+        val content = findViewById<View>(R.id.settingsContent); val scrim = findViewById<View>(R.id.settingsNavScrim); val padH = dp(16)
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.settingsFrame)) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            content.setPadding(padH + bars.left, bars.top + dp(10), padH + bars.right, bars.bottom + dp(32))
+            content.setPadding(padH + bars.left, bars.top + dp(10), padH + bars.right, bars.bottom + dp(56))
+            scrim.layoutParams = scrim.layoutParams.apply { height = maxOf(dp(56), bars.bottom + dp(28)) }
             insets
         }
         search.addTextChangedListener(object : TextWatcher {
@@ -65,6 +68,8 @@ class KeelSettingsActivity : Activity(), SettingsRenderer {
         })
         render()
     }
+
+    override fun finish() { super.finish(); KeelAnimator.applyCloseTransition(this) }
 
     private fun save(next: KeelConfig, rebuild: Boolean = true) {
         config = next
@@ -83,14 +88,21 @@ class KeelSettingsActivity : Activity(), SettingsRenderer {
         currentGroup = null
         pendingSectionTitle = null
 
+        val frame = findViewById<View>(R.id.settingsFrame)
         val rootView = findViewById<View>(R.id.settingsRoot)
         if (p.isGlass) {
-            rootView.background = ThemeEngine.drawerBackdropDrawable(p)
+            frame.background = ThemeEngine.drawerBackdropDrawable(p)
+            rootView.setBackgroundColor(Color.TRANSPARENT)
             ThemeEngine.applyWallpaperBlur(window, config.blurAmount, config.reducedMotion)
         } else {
+            frame.setBackgroundColor(p.surface)
             rootView.setBackgroundColor(p.surface)
             ThemeEngine.applyWallpaperBlur(window, 0, true)
         }
+        val scrimBase = if (p.isGlass) ThemeEngine.withAlpha(p.surface and 0xFFFFFF, 0xD8) else p.surface
+        findViewById<View>(R.id.settingsNavScrim).background = GradientDrawable(
+            GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(scrimBase, Color.TRANSPARENT),
+        )
         findViewById<TextView>(R.id.settingsHeaderTitle).setTextColor(p.text)
         findViewById<View>(R.id.settingsSearchPill).background = ThemeEngine.glassPillBackground(this, config, p, 28f)
 
@@ -111,6 +123,7 @@ class KeelSettingsActivity : Activity(), SettingsRenderer {
             },
             show = show,
         )
+        if (animateInitial) { animateInitial = false; KeelAnimator.staggerChildren(list, config.reducedMotion, stepDelayMs = 24L) }
     }
 
     @Deprecated("SAF document callback")
@@ -225,60 +238,36 @@ class KeelSettingsActivity : Activity(), SettingsRenderer {
         row.addView(iconBadge(iconRes, p), LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(14) })
         val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         labels.addView(TextView(this).apply { text = title; setTextColor(p.text); textSize = 15f })
-        if (subtitle.isNotBlank()) {
-            labels.addView(TextView(this).apply { text = subtitle; setTextColor(p.textDim); textSize = 12.5f; setPadding(0, dp(2), 0, 0) })
-        }
+        if (subtitle.isNotBlank()) labels.addView(TextView(this).apply { text = subtitle; setTextColor(p.textDim); textSize = 12.5f; setPadding(0, dp(2), 0, 0) })
         row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
-        if (showChevron) {
-            row.addView(ImageView(this).apply {
-                setImageResource(R.drawable.ic_chevron_right)
-                setColorFilter(ThemeEngine.withAlpha(p.textDim, 0x99))
-            }, LinearLayout.LayoutParams(dp(20), dp(20)))
-        }
+        if (showChevron) row.addView(ImageView(this).apply { setImageResource(R.drawable.ic_chevron_right); setColorFilter(ThemeEngine.withAlpha(p.textDim, 0x99)) }, LinearLayout.LayoutParams(dp(20), dp(20)))
         group.addView(row, LinearLayout.LayoutParams(-1, -2))
     }
 
     override fun slider(iconRes: Int, title: String, value: Int, min: Int, max: Int, unit: String, onChange: (Int) -> Unit) {
         val p = currentPalette ?: ThemeEngine.resolve(this, config)
-        val group = ensureGroup()
-        addDivider(group)
-
-        val wrap = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(10))
-        }
+        val group = ensureGroup(); addDivider(group)
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(10)) }
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         top.addView(iconBadge(iconRes, p), LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(14) })
         top.addView(TextView(this).apply { text = title; setTextColor(p.text); textSize = 15f }, LinearLayout.LayoutParams(0, -2, 1f))
         val readout = TextView(this).apply {
-            text = "${value.coerceIn(min, max)}$unit"
-            setTextColor(p.accent); textSize = 13f
+            text = "${value.coerceIn(min, max)}$unit"; setTextColor(p.accent); textSize = 13f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }
-        top.addView(readout)
-        wrap.addView(top)
-
+        top.addView(readout); wrap.addView(top)
         val bar = SeekBar(this).apply {
-            this.max = (max - min).coerceAtLeast(1)
-            progress = (value.coerceIn(min, max) - min)
-            progressTintList = ColorStateList.valueOf(p.accent)
-            thumbTintList = ColorStateList.valueOf(p.accent)
+            this.max = (max - min).coerceAtLeast(1); progress = value.coerceIn(min, max) - min
+            progressTintList = ColorStateList.valueOf(p.accent); thumbTintList = ColorStateList.valueOf(p.accent)
             progressBackgroundTintList = ColorStateList.valueOf(ThemeEngine.withAlpha(Color.WHITE, 0x33))
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, prog: Int, fromUser: Boolean) {
-                    val v = min + prog
-                    readout.text = "$v$unit"
-                    if (fromUser) {
-                        HapticEngine.gridSnap(sb, config.hapticEnabled)
-                        onChange(v)
-                    }
+                    val v = min + prog; readout.text = "$v$unit"
+                    if (fromUser) { HapticEngine.gridSnap(sb, config.hapticEnabled); onChange(v) }
                 }
                 override fun onStartTrackingTouch(sb: SeekBar?) = Unit
                 override fun onStopTrackingTouch(sb: SeekBar?) {
-                    // Refresh live glass blur if blur/opacity changed.
-                    if (title.contains("blur", true) && p.isGlass) {
-                        ThemeEngine.applyWallpaperBlur(window, config.blurAmount, config.reducedMotion)
-                    }
+                    if (title.contains("blur", true) && p.isGlass) ThemeEngine.applyWallpaperBlur(window, config.blurAmount, config.reducedMotion)
                 }
             })
         }

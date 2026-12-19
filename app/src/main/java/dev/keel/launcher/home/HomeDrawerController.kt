@@ -22,6 +22,7 @@ import android.widget.Toast
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import dev.keel.launcher.R
+import dev.keel.launcher.core.anim.KeelAnimator
 import dev.keel.launcher.core.anim.SpringPhysics
 import dev.keel.launcher.core.apps.AppCategories
 import dev.keel.launcher.core.device.DeviceAdaptationEngine
@@ -33,8 +34,9 @@ import dev.keel.launcher.core.settings.SettingsFormat
 import dev.keel.launcher.core.theme.KeelPalette
 import dev.keel.launcher.core.theme.ThemeEngine
 import dev.keel.launcher.settings.KeelSettingsActivity
+import kotlin.math.abs
 
-/** Translucent live-blurred wallpaper drawer with 1:1 finger-tracking drag, spring physics & Liquid Glass tabs. */
+/** Translucent live-blurred wallpaper drawer with 1:1 finger-tracking drag, throttled blur & GPU depth zoom. */
 class HomeDrawerController(
     private val activity: Activity,
     private val drawer: View,
@@ -52,6 +54,7 @@ class HomeDrawerController(
     private val adapter: AppAdapter,
     private val onLaunch: (AppEntry) -> Unit,
     private val onSaveConfig: (KeelConfig) -> Unit,
+    private val homeContent: View? = null,
 ) {
     private var allApps: List<AppEntry> = emptyList()
     private var shown: List<AppEntry> = emptyList()
@@ -59,13 +62,22 @@ class HomeDrawerController(
     private var selectedCategory = "All"
     private var draggingClose = false
     private var closeDownY = 0f
+    private var lastAppliedBlurPx = -1
 
     val isOpen: Boolean get() = drawer.visibility == View.VISIBLE
 
     private fun effectiveBlurPx(): Int {
         val plan = DeviceAdaptationEngine.current()
-        val cap = if (plan != null && plan.isHighRefresh && plan.profile.xiaomiFamily) plan.optimalBlurPx + 6 else 32
+        val cap = if (plan != null && plan.isHighRefresh && plan.profile.xiaomiFamily) plan.optimalBlurPx + 8 else 32
         return config.blurAmount.coerceIn(0, cap)
+    }
+
+    private fun applyWindowBlur(targetPx: Int, force: Boolean = false) {
+        val clamped = targetPx.coerceIn(0, 48)
+        if (!force && lastAppliedBlurPx >= 0 && clamped != 0 && abs(clamped - lastAppliedBlurPx) < 4) return
+        if (!force && clamped == lastAppliedBlurPx) return
+        lastAppliedBlurPx = clamped
+        ThemeEngine.applyWallpaperBlur(activity.window, clamped, config.reducedMotion)
     }
 
     fun bind() {
@@ -92,7 +104,7 @@ class HomeDrawerController(
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (draggingClose) {
                     draggingClose = false
-                    settleInteractiveDrag((ev.rawY - closeDownY) > activity.resources.displayMetrics.heightPixels * 0.16f)
+                    settleInteractiveDrag((ev.rawY - closeDownY) > activity.resources.displayMetrics.heightPixels * 0.14f)
                     return@setOnTouchListener true
                 }
             }
@@ -101,24 +113,29 @@ class HomeDrawerController(
     }
 
     fun beginInteractiveOpen() {
-        drawer.animate().cancel(); backdrop.animate().cancel(); grid.scrollToPosition(0)
+        drawer.animate().cancel(); backdrop.animate().cancel(); homeContent?.animate()?.cancel(); grid.scrollToPosition(0)
         backdrop.visibility = View.VISIBLE; drawer.visibility = View.VISIBLE
         backdrop.alpha = 0f; drawer.alpha = 0.25f; drawer.translationY = drawerHeight()
+        applyWindowBlur(0, force = true)
     }
 
     fun updateInteractiveDrag(translationY: Float) {
         val h = drawerHeight(); val clamped = translationY.coerceIn(0f, h)
         val frac = SpringPhysics.drawerOpenFraction(clamped, h)
-        drawer.translationY = clamped; drawer.alpha = (0.2f + 0.8f * frac).coerceIn(0f, 1f); backdrop.alpha = frac
-        ThemeEngine.applyWallpaperBlur(activity.window, (effectiveBlurPx() * frac).toInt(), config.reducedMotion)
+        drawer.translationY = clamped; drawer.alpha = (0.18f + 0.82f * frac).coerceIn(0f, 1f); backdrop.alpha = frac
+        homeContent?.let { KeelAnimator.applyHomeDepth(it, frac, config.reducedMotion) }
+        applyWindowBlur((effectiveBlurPx() * frac).toInt())
     }
 
     fun settleInteractiveDrag(shouldClose: Boolean) {
         if (shouldClose) close() else {
             val dur = if (config.reducedMotion) 0L else 260L
-            ThemeEngine.applyWallpaperBlur(activity.window, effectiveBlurPx(), config.reducedMotion)
+            applyWindowBlur(effectiveBlurPx(), force = true)
             backdrop.animate().alpha(1f).setDuration(dur / 2).start()
             drawer.animate().translationY(0f).alpha(1f).setDuration(dur).setInterpolator(SpringPhysics.SNAPPY).start()
+            homeContent?.let {
+                it.animate().scaleX(0.935f).scaleY(0.935f).alpha(0.45f).setDuration(dur).setInterpolator(SpringPhysics.SNAPPY).start()
+            }
         }
     }
 
@@ -137,7 +154,7 @@ class HomeDrawerController(
                     AlertDialog.Builder(activity).setTitle("Sort apps").setItems(vals.map(SettingsFormat::title).toTypedArray()) { _, i -> onSaveConfig(config.copy(drawerSort = vals[i])) }.show()
                 }
                 2 -> showHiddenAppsDialog()
-                3 -> activity.startActivity(Intent(activity, KeelSettingsActivity::class.java))
+                3 -> { activity.startActivity(Intent(activity, KeelSettingsActivity::class.java)); KeelAnimator.applyOpenTransition(activity) }
             }; true
         }
         menu.show()
@@ -157,19 +174,26 @@ class HomeDrawerController(
     }
 
     fun open(focusSearch: Boolean = false) {
-        val dur = if (config.reducedMotion) 0L else config.animDurationMs.coerceIn(160, 360).toLong() + 90L
-        drawer.animate().cancel(); backdrop.animate().cancel(); grid.scrollToPosition(0)
+        val dur = if (config.reducedMotion) 0L else config.animDurationMs.coerceIn(160, 340).toLong() + 70L
+        drawer.animate().cancel(); backdrop.animate().cancel(); homeContent?.animate()?.cancel(); grid.scrollToPosition(0)
         backdrop.visibility = View.VISIBLE; drawer.visibility = View.VISIBLE
-        ThemeEngine.applyWallpaperBlur(activity.window, effectiveBlurPx(), config.reducedMotion)
+        applyWindowBlur(effectiveBlurPx(), force = true)
         HapticEngine.gestureTrigger(drawer, config.hapticEnabled)
         backdrop.alpha = if (config.reducedMotion) 1f else 0f
         backdrop.animate().alpha(1f).setDuration(dur / 2).start()
+        homeContent?.let {
+            if (!config.reducedMotion) it.animate().scaleX(0.935f).scaleY(0.935f).alpha(0.45f).setDuration(dur).setInterpolator(SpringPhysics.SNAPPY).start()
+        }
         when (config.drawerAnim) {
             "FADE" -> { drawer.alpha = 0f; drawer.translationY = 0f; drawer.scaleX = 1f; drawer.scaleY = 1f }
             "SCALE" -> { drawer.alpha = 0f; drawer.translationY = 0f; drawer.scaleX = 0.93f; drawer.scaleY = 0.93f }
             else -> { drawer.alpha = 0f; drawer.translationY = 64f * activity.resources.displayMetrics.density; drawer.scaleX = 1f; drawer.scaleY = 1f }
         }
         drawer.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(dur).setInterpolator(SpringPhysics.SNAPPY).start()
+        if (!config.reducedMotion) {
+            KeelAnimator.staggerChildren(categoryChips, false, stepDelayMs = 20L, maxAnimated = 8)
+            grid.post { KeelAnimator.staggerChildren(grid, false, stepDelayMs = 14L, maxAnimated = 16) }
+        }
         if (focusSearch) { search.requestFocus(); activity.getSystemService(InputMethodManager::class.java)?.showSoftInput(search, 0) }
     }
 
@@ -179,7 +203,8 @@ class HomeDrawerController(
         search.setText("")
         val dur = if (config.reducedMotion) 0L else 210L
         drawer.animate().cancel(); backdrop.animate().cancel()
-        ThemeEngine.applyWallpaperBlur(activity.window, 0, config.reducedMotion)
+        applyWindowBlur(0, force = true)
+        homeContent?.let { KeelAnimator.restoreHomeDepth(it, dur, config.reducedMotion) }
         backdrop.animate().alpha(0f).setDuration(dur).withEndAction { backdrop.visibility = View.GONE }.start()
         drawer.animate().alpha(0f).translationY(56f * activity.resources.displayMetrics.density)
             .setDuration(dur).setInterpolator(SpringPhysics.DISMISS).withEndAction { drawer.visibility = View.GONE }.start()
@@ -205,8 +230,12 @@ class HomeDrawerController(
                 setTextColor(if (active) palette.onAccent else ThemeEngine.withAlpha(palette.text, 0xE6))
                 gravity = Gravity.CENTER; setPadding((15 * d).toInt(), (8 * d).toInt(), (15 * d).toInt(), (8 * d).toInt())
                 background = if (active) GradientDrawable().apply { cornerRadius = 18 * d; setColor(palette.accent) }
-                else ThemeEngine.glassSurface(activity, palette, 18f, fillAlpha = 0x6E, strokeColor = palette.specularRim)
-                setOnClickListener { HapticEngine.tabSwitch(this, config.hapticEnabled); selectedCategory = tab; renderCategoryChips(palette); applyFilter() }
+                else ThemeEngine.glassSurface(activity, palette, 18f, fillAlpha = 0x6A, strokeColor = palette.specularRim)
+                setOnClickListener {
+                    HapticEngine.tabSwitch(this, config.hapticEnabled)
+                    selectedCategory = tab; renderCategoryChips(palette); applyFilter()
+                    KeelAnimator.snapPop(this, config.reducedMotion)
+                }
             }
             categoryChips.addView(tv, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (7 * d).toInt() })
         }

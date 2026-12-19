@@ -16,6 +16,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import dev.keel.launcher.KeelApp
 import dev.keel.launcher.R
+import dev.keel.launcher.core.anim.KeelAnimator
 import dev.keel.launcher.core.compat.DeviceProfile
 import dev.keel.launcher.core.compat.OemFixCatalog
 import dev.keel.launcher.core.health.Check
@@ -34,6 +35,7 @@ class HealthActivity : Activity() {
     private val guard get() = (application as KeelApp).crashGuard
     private val executor = Executors.newSingleThreadExecutor()
     private var busy = false
+    private var animateInitial = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -48,7 +50,7 @@ class HealthActivity : Activity() {
                 basePad + bars.left,
                 basePad + bars.top,
                 basePad + bars.right,
-                basePad * 2 + bars.bottom,
+                basePad * 2 + bars.bottom + (28 * resources.displayMetrics.density).toInt(),
             )
             insets
         }
@@ -90,6 +92,11 @@ class HealthActivity : Activity() {
     override fun onDestroy() {
         executor.shutdownNow()
         super.onDestroy()
+    }
+
+    override fun finish() {
+        super.finish()
+        KeelAnimator.applyCloseTransition(this)
     }
 
     private fun applyAllShizukuFixes() {
@@ -135,6 +142,10 @@ class HealthActivity : Activity() {
         val list = findViewById<LinearLayout>(R.id.list)
         list.removeAllViews()
         HealthChecks.run(this, profile).forEach { list.addView(row(list, it)) }
+        if (animateInitial) {
+            animateInitial = false
+            KeelAnimator.staggerChildren(list, reducedMotion = false, stepDelayMs = 26L)
+        }
     }
 
     private fun row(parent: LinearLayout, check: Check): View {

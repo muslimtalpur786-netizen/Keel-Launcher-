@@ -10,6 +10,7 @@ data class KeelConfig(
     val hiddenPkgs: List<String> = emptyList(),
     val homePkgs: List<String> = emptyList(),
     val pages: List<List<String>> = emptyList(),
+    val homePositions: Map<String, String> = emptyMap(),
     val defaultPage: Int = 0,
     val infiniteScroll: Boolean = false,
     val workspaceLocked: Boolean = false,

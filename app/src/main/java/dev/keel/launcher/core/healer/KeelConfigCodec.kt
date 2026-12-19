@@ -20,6 +20,7 @@ object KeelConfigCodec {
             .put("hidden", JSONArray(c.hiddenPkgs))
             .put("homePkgs", JSONArray(c.homePkgs))
             .put("pages", pagesArr)
+            .put("homePositions", encodeStringMap(c.homePositions))
             .put("defaultPage", c.defaultPage.coerceAtLeast(0))
             .put("infiniteScroll", c.infiniteScroll)
             .put("workspaceLocked", c.workspaceLocked)
@@ -127,6 +128,7 @@ object KeelConfigCodec {
                 hiddenPkgs = cleanList(o.optJSONArray("hidden"), 250),
                 homePkgs = cleanList(o.optJSONArray("homePkgs"), KeelConfig.MAX_HOME),
                 pages = pages,
+                homePositions = decodeStringMap(o.optJSONObject("homePositions"), 16),
                 defaultPage = o.optInt("defaultPage", 0).coerceAtLeast(0),
                 infiniteScroll = o.optBoolean("infiniteScroll", false),
                 workspaceLocked = o.optBoolean("workspaceLocked", false),

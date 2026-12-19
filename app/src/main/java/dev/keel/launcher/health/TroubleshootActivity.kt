@@ -13,6 +13,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import dev.keel.launcher.R
+import dev.keel.launcher.core.anim.KeelAnimator
 import dev.keel.launcher.core.compat.DeviceProfile
 import dev.keel.launcher.core.compat.NavigationDiagnostics
 import dev.keel.launcher.core.health.TroubleshootDetector
@@ -31,6 +32,7 @@ class TroubleshootActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
     private var lastItems: List<TroubleshootItem> = emptyList()
     private var busy = false
+    private var animateInitial = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,7 +48,7 @@ class TroubleshootActivity : Activity() {
                 basePad + bars.left,
                 basePad + bars.top,
                 basePad + bars.right,
-                basePad * 2 + bars.bottom,
+                basePad * 2 + bars.bottom + (28 * resources.displayMetrics.density).toInt(),
             )
             insets
         }
@@ -100,6 +102,11 @@ class TroubleshootActivity : Activity() {
         super.onDestroy()
     }
 
+    override fun finish() {
+        super.finish()
+        KeelAnimator.applyCloseTransition(this)
+    }
+
     private fun render() {
         val status = ShizukuBridge.status()
         val diag = NavigationDiagnostics.inspect(this, profile)
@@ -145,6 +152,10 @@ class TroubleshootActivity : Activity() {
                 }
             }
             list.addView(row)
+        }
+        if (animateInitial) {
+            animateInitial = false
+            KeelAnimator.staggerChildren(list, reducedMotion = false, stepDelayMs = 28L)
         }
     }
 }
