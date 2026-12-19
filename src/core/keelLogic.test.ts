@@ -208,6 +208,11 @@ test('generated Android project fixes all uploaded typos and includes Shizuku & 
   assert.ok(byPath.has('app/build.gradle.kts'));
   assert.ok(byPath.has('app/src/main/AndroidManifest.xml'));
   assert.ok(byPath.has('docs/ARCHITECTURE.md'));
+  const homeLayout = byPath.get('app/src/main/res/layout/activity_home.xml') ?? '';
+  assert.ok(homeLayout.includes('android:format12Hour="h:mm"'));
+  assert.ok(homeLayout.includes('android:format24Hour="HH:mm"'));
+  assert.ok(!homeLayout.includes('android:format12Hr='));
+  assert.ok(!homeLayout.includes('android:format24Hr='));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/shizuku/ShizukuBridge.kt'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/shizuku/ShizukuCommands.kt'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/shizuku/ShizukuStatusMonitor.kt'));
@@ -219,6 +224,12 @@ test('generated Android project fixes all uploaded typos and includes Shizuku & 
   assert.ok(byPath.has('app/src/main/res/layout/activity_troubleshoot.xml'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/healer/LayoutPreset.kt'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/search/QuickSearchEngine.kt'));
+  const quickSearch = byPath.get('app/src/main/java/dev/keel/launcher/core/search/QuickSearchEngine.kt') ?? '';
+  assert.ok(!quickSearch.includes('?: run { left = null; break }'));
+  assert.ok(quickSearch.includes('val leftValue = left ?: break'));
+  const shizukuBridge = byPath.get('app/src/main/java/dev/keel/launcher/core/shizuku/ShizukuBridge.kt') ?? '';
+  assert.ok(!shizukuBridge.includes('return ShellResult(false, "Command timed out")'));
+  assert.ok(shizukuBridge.includes('ShellResult(false, "Command timed out")'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/folders/FolderStore.kt'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/settings/HomeSettingsActivity.kt'));
   assert.ok(byPath.has('app/src/main/res/layout/activity_home_settings.xml'));
@@ -266,7 +277,9 @@ test('generated Android project fixes all uploaded typos and includes Shizuku & 
   assert.ok(shizukuCmds.includes('RESTORE_THREE_BUTTON_NAV'));
 
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/theme/ThemeEngine.kt'));
-  assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/icons/IconPackEngine.kt'));
+  const iconPackEngine = byPath.get('app/src/main/java/dev/keel/launcher/core/icons/IconPackEngine.kt') ?? '';
+  assert.ok(iconPackEngine.includes('fun importCustomIcon(ctx: Context, pkg: String, uri: Uri): Boolean {'));
+  assert.ok(!iconPackEngine.includes('Boolean = try {'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/apps/AppCategories.kt'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/search/SearchProviders.kt'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/healer/KeelConfigCodec.kt'));
