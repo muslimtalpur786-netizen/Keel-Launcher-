@@ -801,12 +801,13 @@ object ShizukuBridge {
         val finished = process.waitFor(TIMEOUT_SEC, TimeUnit.SECONDS)
         if (!finished) {
             process.destroy()
-            return ShellResult(false, "Command timed out")
+            ShellResult(false, "Command timed out")
+        } else {
+            val out = BufferedReader(InputStreamReader(process.inputStream)).readText().trim()
+            val err = BufferedReader(InputStreamReader(process.errorStream)).readText().trim()
+            val ok = process.exitValue() == 0
+            ShellResult(ok, (if (ok) out else err).ifBlank { if (ok) "ok" else "exit \${process.exitValue()}" })
         }
-        val out = BufferedReader(InputStreamReader(process.inputStream)).readText().trim()
-        val err = BufferedReader(InputStreamReader(process.errorStream)).readText().trim()
-        val ok = process.exitValue() == 0
-        ShellResult(ok, (if (ok) out else err).ifBlank { if (ok) "ok" else "exit \${process.exitValue()}" })
     } catch (e: Throwable) {
         ShellResult(false, e.message ?: "Shizuku execution failed")
     }
@@ -3336,8 +3337,13 @@ object QuickSearchEngine {
             if (left != null) {
                 while (peek() in listOf('+', '-')) {
                     val op = input[pos++]
-                    val right = parseTerm() ?: run { left = null; break }
-                    left = if (op == '+') left!! + right else left!! - right
+                    val right = parseTerm()
+                    if (right == null) {
+                        left = null
+                        break
+                    }
+                    val leftValue = left ?: break
+                    left = if (op == '+') leftValue + right else leftValue - right
                 }
             }
             left
