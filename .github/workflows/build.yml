@@ -1,5 +1,5 @@
 
-name: Keel Automation Engine
+name: KEEL NEXUS
 
 on:
   push:
@@ -8,20 +8,171 @@ on:
     tags:
       - "v*"
   pull_request:
+  schedule:
+    - cron: "23 2 * * 1"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: keel-${{ github.workflow }}-${{ github.ref }}
+  group: nexus-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: Test and Build APK
+
+  # 1. SECURITY BRAIN
+  codeql:
+    name: Nexus Security Intelligence
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      security-events: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: java-kotlin
+          build-mode: autobuild
+
+      - name: Analyze source code
+        uses: github/codeql-action/analyze@v4
+
+  # 2. DEPENDENCY GUARDIAN
+  dependency-review:
+    name: Nexus Dependency Guardian
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+
+    steps:
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
+
+  # 3. PROJECT INTELLIGENCE
+  intelligence:
+    name: Nexus Project Intelligence
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Generate project report
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from datetime import datetime, timezone
+
+          root = Path(".")
+          ignored = {
+              ".git", ".gradle", ".idea", "build",
+              "node_modules", ".kotlin"
+          }
+
+          files = []
+          todos = []
+
+          for p in root.rglob("*"):
+              if not p.is_file():
+                  continue
+              if any(part in ignored for part in p.parts):
+                  continue
+
+              files.append(p)
+
+              if p.suffix in {".kt", ".java", ".xml", ".kts"}:
+                  try:
+                      for number, line in enumerate(
+                          p.read_text(errors="ignore").splitlines(), 1
+                      ):
+                          if any(tag in line for tag in (
+                              "TODO", "FIXME", "XXX"
+                          )):
+                              todos.append(
+                                  f"- `{p}:{number}` {line.strip()[:180]}"
+                              )
+                  except OSError:
+                      pass
+
+          kotlin = [p for p in files if p.suffix == ".kt"]
+          java = [p for p in files if p.suffix == ".java"]
+          xml = [p for p in files if p.suffix == ".xml"]
+          gradle = [p for p in files if p.suffix in (".gradle", ".kts")]
+
+          lines = [
+              "# KEEL NEXUS PROJECT REPORT",
+              "",
+              f"Generated: {datetime.now(timezone.utc).isoformat()}",
+              f"Commit: {__import__('os').environ.get('GITHUB_SHA', 'unknown')}",
+              "",
+              "## Project statistics",
+              f"- Total tracked workspace files: {len(files)}",
+              f"- Kotlin files: {len(kotlin)}",
+              f"- Java files: {len(java)}",
+              f"- XML files: {len(xml)}",
+              f"- Gradle files: {len(gradle)}",
+              "",
+              "## Kotlin source map",
+          ]
+
+          lines += [f"- `{p}`" for p in sorted(kotlin)]
+
+          lines += ["", "## Android resources"]
+          lines += [f"- `{p}`" for p in sorted(xml)]
+
+          lines += ["", "## Gradle configuration"]
+          lines += [f"- `{p}`" for p in sorted(gradle)]
+
+          lines += ["", "## TODO / FIXME / XXX"]
+          lines += todos if todos else ["- No markers found."]
+
+          lines += [
+              "",
+              "## Notes",
+              "- This report is an inventory, not proof of correctness.",
+              "- Automated checks must pass before release.",
+              "- AI-generated changes require review and tests.",
+          ]
+
+          Path("NEXUS-REPORT.md").write_text(
+              "\n".join(lines) + "\n"
+          )
+          PY
+
+      - name: Upload intelligence report
+        uses: actions/upload-artifact@v4
+        with:
+          name: Keel-Nexus-Intelligence-${{ github.run_number }}
+          path: NEXUS-REPORT.md
+          retention-days: 30
+
+  # 4. QUALITY ENGINE
+  build:
+    name: Nexus Quality and APK Engine
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
 
     steps:
       - name: Checkout
@@ -58,9 +209,13 @@ jobs:
           path: release-output/
           retention-days: 30
 
+  # 5. RELEASE CONTROL
   release:
-    name: Publish Latest Release
-    needs: build
+    name: Nexus Verified Release
+    needs:
+      - build
+      - codeql
+
     if: >-
       (github.event_name == 'push' &&
       (github.ref == 'refs/heads/main' ||
@@ -71,6 +226,7 @@ jobs:
 
     runs-on: ubuntu-latest
     timeout-minutes: 10
+
     permissions:
       contents: write
 
@@ -80,15 +236,13 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Download APK
+      - name: Download verified APK
         uses: actions/download-artifact@v4
         with:
           name: KeelLauncher-build-${{ github.run_number }}
           path: release-output
 
       - name: Update latest tag
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -99,20 +253,20 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: "Keel Launcher Latest Build #${{ github.run_number }}"
+          name: "Keel Launcher Nexus Build #${{ github.run_number }}"
           body: |
-            Automated Keel Launcher build.
+            KEEL NEXUS AUTOMATED RELEASE
 
             Commit: ${{ github.sha }}
 
-            Includes:
-            - Tested debug APK
+            Verified stages:
+            - Unit tests
+            - Android APK build
+            - CodeQL security analysis
             - SHA-256 checksum
-            - Automated build pipeline
 
-            Note: This is a debug-signed APK. Signing identity may
-            differ between builds, so installing over an existing
-            installation is not guaranteed.
+            Debug-signed APK.
+            Signing identity may differ between builds.
           make_latest: true
           fail_on_unmatched_files: true
           files: |
