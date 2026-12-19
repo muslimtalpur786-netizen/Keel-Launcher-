@@ -1,38 +1,120 @@
-name: build
+
+name: Keel Automation Engine
+
 on:
   push:
+    branches:
+      - "**"
+    tags:
+      - "v*"
   pull_request:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: keel-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
+    name: Test and Build APK
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
+          java-version: "17"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.13"
-      - name: Test and build debug APK
-        run: gradle --no-daemon testDebugUnitTest assembleDebug
-      - name: Copy APK with clear release filename
-        run: cp app/build/outputs/apk/debug/app-debug.apk KeelLauncher-debug.apk
-      - uses: actions/upload-artifact@v4
+
+      - name: Run unit tests
+        run: gradle --no-daemon testDebugUnitTest
+
+      - name: Build APK
+        run: gradle --no-daemon assembleDebug
+
+      - name: Prepare APK and checksum
+        run: |
+          mkdir -p release-output
+          cp app/build/outputs/apk/debug/app-debug.apk release-output/KeelLauncher-debug.apk
+          cd release-output
+          sha256sum KeelLauncher-debug.apk > SHA256SUMS.txt
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
         with:
-          name: keel-debug-apk
-          path: KeelLauncher-debug.apk
-      - name: Update single-repo Latest Release APK
-        if: (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')) || github.event_name == 'workflow_dispatch'
+          name: KeelLauncher-build-${{ github.run_number }}
+          path: release-output/
+          retention-days: 30
+
+  release:
+    name: Publish Latest Release
+    needs: build
+    if: >-
+      (github.event_name == 'push' &&
+      (github.ref == 'refs/heads/main' ||
+      github.ref == 'refs/heads/master')) ||
+      (github.event_name == 'workflow_dispatch' &&
+      (github.ref == 'refs/heads/main' ||
+      github.ref == 'refs/heads/master'))
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download APK
+        uses: actions/download-artifact@v4
+        with:
+          name: KeelLauncher-build-${{ github.run_number }}
+          path: release-output
+
+      - name: Update latest tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -f latest "$GITHUB_SHA"
+          git push origin refs/tags/latest --force
+
+      - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: "Keel Launcher 3.0.0-keel (API 36 · build ${{ github.run_number }})"
-          body: "Android 16 (API 36) flagship polish build from commit ${{ github.sha }}. Fixes icon blur (wallpaper-only blur), M3 Expressive grouped Settings with Title Case labels, unified 28dp frosted glass dock/search bar, single drawer tab bar + overflow menu, drag-and-drop folders, and spring physics. Download KeelLauncher-debug.apk and install over your existing Keel Launcher."
-          make_latest: "true"
-          files: KeelLauncher-debug.apk
+          name: "Keel Launcher Latest Build #${{ github.run_number }}"
+          body: |
+            Automated Keel Launcher build.
+
+            Commit: ${{ github.sha }}
+
+            Includes:
+            - Tested debug APK
+            - SHA-256 checksum
+            - Automated build pipeline
+
+            Note: This is a debug-signed APK. Signing identity may
+            differ between builds, so installing over an existing
+            installation is not guaranteed.
+          make_latest: true
+          fail_on_unmatched_files: true
+          files: |
+            release-output/KeelLauncher-debug.apk
+            release-output/SHA256SUMS.txt
