@@ -43,6 +43,7 @@ object HomeDragHelper {
     }
 
     fun addDroppedAppToFolder(config: KeelConfig, pkg: String, srcPage: Int, folder: LauncherFolder): KeelConfig {
+        if (pkg !in folder.packages && folder.packages.size >= FolderStore.MAX_FOLDER_ITEMS) return config
         val pList = config.effectivePages().map { it.toMutableList() }.toMutableList()
         if (srcPage in pList.indices) pList[srcPage].remove(pkg)
         val updated = folder.copy(packages = (folder.packages + pkg).distinct().take(FolderStore.MAX_FOLDER_ITEMS))
