@@ -3,32 +3,42 @@ package dev.keel.launcher.home
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.InputMethodManager
-import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import dev.keel.launcher.R
-import dev.keel.launcher.core.healer.IconShape
+import dev.keel.launcher.core.apps.AppCategories
 import dev.keel.launcher.core.healer.KeelConfig
 import dev.keel.launcher.core.search.QuickSearchEngine
+import dev.keel.launcher.core.search.SearchProviders
+import dev.keel.launcher.core.theme.ThemeEngine
 import dev.keel.launcher.settings.KeelSettingsActivity
 
-/** Encapsulates the solid non-bleed app drawer, search, calc card, sort toggle, and hidden apps. */
+/** Advanced app drawer: categories, recent/install/used sorting, favorites, math, history, web search, blur & custom animations. */
 class HomeDrawerController(
     private val activity: Activity,
     private val drawer: View,
     private val search: EditText,
-    private val clearSearch: Button,
-    private val sortToggle: Button,
-    private val hiddenBtn: Button,
+    private val clearSearch: ImageButton,
+    private val sortToggle: TextView,
+    private val hiddenBtn: TextView,
+    private val categoryScroll: View,
+    private val categoryChips: LinearLayout,
+    private val historyRow: LinearLayout,
     private val calcCard: TextView,
+    private val webSearchCard: TextView,
     private val grid: RecyclerView,
     private val adapter: AppAdapter,
     private val onLaunch: (AppEntry) -> Unit,
@@ -37,6 +47,7 @@ class HomeDrawerController(
     private var allApps: List<AppEntry> = emptyList()
     private var shown: List<AppEntry> = emptyList()
     private var config = KeelConfig()
+    private var selectedCategory = "All"
 
     val isOpen: Boolean get() = drawer.visibility == View.VISIBLE
 
@@ -48,17 +59,31 @@ class HomeDrawerController(
         }
         clearSearch.setOnClickListener { search.setText("") }
         sortToggle.setOnClickListener {
-            val nextSort = if (config.drawerSort == "ALPHA") "RECENT" else "ALPHA"
-            onSaveConfig(config.copy(drawerSort = nextSort))
+            val modes = arrayOf("A-Z (Alphabetical)", "Recently Installed", "Recently Used")
+            val vals = arrayOf("ALPHA", "RECENT_INSTALL", "RECENT_USED")
+            AlertDialog.Builder(activity).setTitle("Sort apps").setItems(modes) { _, i ->
+                onSaveConfig(config.copy(drawerSort = vals[i]))
+            }.show()
         }
         hiddenBtn.setOnClickListener { showHiddenAppsDialog() }
+        webSearchCard.setOnClickListener {
+            val q = search.text.toString().trim()
+            if (q.isNotEmpty()) launchWebSearch(q)
+        }
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
             override fun afterTextChanged(s: Editable?) = applyFilter()
         })
         search.setOnEditorActionListener { _, _, _ ->
-            shown.firstOrNull()?.let(onLaunch)
+            val q = search.text.toString().trim()
+            val first = shown.firstOrNull()
+            if (first != null) {
+                recordSearchHistory(q)
+                onLaunch(first)
+            } else if (q.isNotEmpty()) {
+                launchWebSearch(q)
+            }
             true
         }
     }
@@ -66,27 +91,33 @@ class HomeDrawerController(
     fun updateState(nextConfig: KeelConfig, apps: List<AppEntry> = allApps) {
         config = nextConfig
         allApps = apps
-        val shape = IconShape.entries.firstOrNull { it.name == config.iconShape } ?: IconShape.SQUIRCLE
-        (grid.layoutManager as? GridLayoutManager)?.spanCount = config.gridCols.coerceIn(4, 5)
-        adapter.updateStyle(shape, config.showLabels, config.showBadges, config.customLabels)
-        val drawerColor = when (config.themeMode) {
-            "AMOLED" -> R.color.keel_drawer_amoled
-            "FROSTED" -> R.color.keel_drawer_frosted
-            else -> R.color.keel_drawer
+        val palette = ThemeEngine.resolve(activity, config)
+        (grid.layoutManager as? GridLayoutManager)?.spanCount = config.drawerCols.coerceIn(4, 6)
+        grid.isVerticalScrollBarEnabled = config.drawerScrollBar
+        adapter.applyConfig(config, palette.accent, palette.text)
+        drawer.setBackgroundColor(palette.bg)
+        sortToggle.text = when (config.drawerSort) {
+            "RECENT_INSTALL" -> "Installed"
+            "RECENT_USED" -> "Used"
+            else -> "A-Z"
         }
-        drawer.setBackgroundColor(ContextCompat.getColor(activity, drawerColor))
-        sortToggle.text = if (config.drawerSort == "ALPHA") "Sort: A-Z" else "Sort: Recent"
         hiddenBtn.text = if (config.hiddenPkgs.isEmpty()) "Hidden" else "Hidden (${config.hiddenPkgs.size})"
+        categoryScroll.visibility = if (config.showDrawerCategories) View.VISIBLE else View.GONE
+        renderCategoryChips(palette.accent, palette.card, palette.text, palette.onAccent)
         applyFilter()
     }
 
     fun open(focusSearch: Boolean = false) {
+        val dur = if (config.reducedMotion) 0L else config.animDurationMs.coerceIn(80, 400).toLong()
         drawer.animate().cancel()
         grid.scrollToPosition(0)
         drawer.visibility = View.VISIBLE
-        drawer.alpha = 0f
-        drawer.translationY = 40f * activity.resources.displayMetrics.density
-        drawer.animate().alpha(1f).translationY(0f).setDuration(150).start()
+        when (config.drawerAnim) {
+            "FADE" -> { drawer.alpha = 0f; drawer.translationY = 0f; drawer.scaleX = 1f; drawer.scaleY = 1f }
+            "SCALE" -> { drawer.alpha = 0f; drawer.translationY = 0f; drawer.scaleX = 0.94f; drawer.scaleY = 0.94f }
+            else -> { drawer.alpha = 0f; drawer.translationY = 44f * activity.resources.displayMetrics.density; drawer.scaleX = 1f; drawer.scaleY = 1f }
+        }
+        drawer.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(dur).start()
         if (focusSearch) {
             search.requestFocus()
             activity.getSystemService(InputMethodManager::class.java)?.showSoftInput(search, 0)
@@ -97,8 +128,9 @@ class HomeDrawerController(
         if (!isOpen) return
         activity.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(search.windowToken, 0)
         search.setText("")
+        val dur = if (config.reducedMotion) 0L else (config.animDurationMs * 0.7f).toLong().coerceIn(60, 260)
         drawer.animate().cancel()
-        drawer.animate().alpha(0f).translationY(40f * activity.resources.displayMetrics.density).setDuration(110)
+        drawer.animate().alpha(0f).translationY(36f * activity.resources.displayMetrics.density).setDuration(dur)
             .withEndAction { drawer.visibility = View.GONE }
             .start()
     }
@@ -110,29 +142,101 @@ class HomeDrawerController(
             return
         }
         val names = hiddenEntries.map { config.customLabels[it.pkg] ?: it.label }.toTypedArray()
-        AlertDialog.Builder(activity)
-            .setTitle("Hidden apps (tap to unhide)")
-            .setItems(names) { _, i ->
-                onSaveConfig(config.copy(hiddenPkgs = config.hiddenPkgs - hiddenEntries[i].pkg))
+        AlertDialog.Builder(activity).setTitle("Hidden apps (tap to unhide)")
+            .setItems(names) { _, i -> onSaveConfig(config.copy(hiddenPkgs = config.hiddenPkgs - hiddenEntries[i].pkg)) }
+            .setPositiveButton("Done", null).show()
+    }
+
+    private fun renderCategoryChips(accent: Int, card: Int, text: Int, onAccent: Int) {
+        categoryChips.removeAllViews()
+        val d = activity.resources.displayMetrics.density
+        AppCategories.ALL_TABS.forEach { tab ->
+            if (tab == "Favorites" && !config.showDrawerFavorites) return@forEach
+            if (tab == "Recent" && !config.showDrawerRecent) return@forEach
+            val active = selectedCategory == tab
+            val tv = TextView(activity).apply {
+                this.text = tab
+                textSize = 12f
+                setTextColor(if (active) onAccent else text)
+                gravity = Gravity.CENTER
+                setPadding((14 * d).toInt(), (7 * d).toInt(), (14 * d).toInt(), (7 * d).toInt())
+                background = GradientDrawable().apply {
+                    cornerRadius = 16 * d
+                    setColor(if (active) accent else card)
+                    if (!active) setStroke((1 * d).toInt().coerceAtLeast(1), 0x33FFFFFF)
+                }
+                setOnClickListener { selectedCategory = tab; renderCategoryChips(accent, card, text, onAccent); applyFilter() }
             }
-            .setPositiveButton("Done", null)
-            .show()
+            categoryChips.addView(tv, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (6 * d).toInt() })
+        }
     }
 
     private fun applyFilter() {
         val raw = search.text.toString().trim()
         val q = raw.lowercase()
         clearSearch.visibility = if (raw.isEmpty()) View.GONE else View.VISIBLE
+
         val calc = QuickSearchEngine.evaluateMath(raw)
         calcCard.visibility = if (calc != null) View.VISIBLE else View.GONE
         if (calc != null) calcCard.text = "$raw = $calc"
 
+        if (config.searchSuggestions && raw.isNotEmpty() && calc == null) {
+            webSearchCard.visibility = View.VISIBLE
+            webSearchCard.text = "Search ${SearchProviders.label(config.searchProvider)} for \"$raw\""
+        } else {
+            webSearchCard.visibility = View.GONE
+        }
+
+        renderHistory(raw.isEmpty() && config.searchSuggestions && config.searchHistory.isNotEmpty())
+
         val base = allApps.filter { it.pkg !in config.hiddenPkgs }
-        val sorted = if (config.drawerSort == "RECENT") base.reversed() else base
+        val byCategory = when {
+            q.isNotEmpty() || selectedCategory == "All" -> base
+            selectedCategory == "Favorites" -> base.filter { it.pkg in config.favoritePkgs }
+            selectedCategory == "Recent" -> base.sortedByDescending { maxOf(it.installTime, AppCategories.lastLaunchedAt(activity, it.pkg)) }.take(16)
+            else -> base.filter { AppCategories.classify(it.pkg, it.label, config.perAppCategories) == selectedCategory }
+        }
+        val sorted = when (config.drawerSort) {
+            "RECENT_INSTALL" -> byCategory.sortedByDescending { it.installTime }
+            "RECENT_USED" -> byCategory.sortedByDescending { AppCategories.launchCount(activity, it.pkg) }
+            else -> byCategory
+        }
         shown = if (q.isEmpty()) sorted else sorted.filter {
             val label = (config.customLabels[it.pkg] ?: it.label).lowercase()
             label.contains(q) || it.pkg.lowercase().contains(q)
         }
         adapter.submit(shown)
+    }
+
+    private fun renderHistory(show: Boolean) {
+        historyRow.removeAllViews()
+        historyRow.visibility = if (show) View.VISIBLE else View.GONE
+        if (!show) return
+        val d = activity.resources.displayMetrics.density
+        config.searchHistory.take(4).forEach { term ->
+            val chip = TextView(activity).apply {
+                text = term
+                textSize = 11f
+                setTextColor(Color.LTGRAY)
+                setPadding((10 * d).toInt(), (4 * d).toInt(), (10 * d).toInt(), (4 * d).toInt())
+                setBackgroundResource(R.drawable.bg_chip)
+                setOnClickListener { search.setText(term); search.setSelection(term.length) }
+            }
+            historyRow.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (6 * d).toInt() })
+        }
+    }
+
+    private fun recordSearchHistory(term: String) {
+        if (term.length < 2 || QuickSearchEngine.evaluateMath(term) != null) return
+        val next = (listOf(term) + config.searchHistory.filterNot { it.equals(term, true) }).take(15)
+        if (next != config.searchHistory) onSaveConfig(config.copy(searchHistory = next))
+    }
+
+    private fun launchWebSearch(query: String) {
+        recordSearchHistory(query)
+        val url = SearchProviders.buildUrl(config.searchProvider, query, config.customSearchUrl)
+        try { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+        catch (_: Exception) { Toast.makeText(activity, "No browser installed", Toast.LENGTH_SHORT).show() }
+        close()
     }
 }

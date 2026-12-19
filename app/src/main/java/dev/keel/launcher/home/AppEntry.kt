@@ -8,4 +8,5 @@ data class AppEntry(
     val pkg: String,
     val component: ComponentName,
     val icon: Drawable,
+    val installTime: Long = 0L,
 )

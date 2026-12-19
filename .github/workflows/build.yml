@@ -32,7 +32,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: "Keel Launcher 2.0.0-keel (build ${{ github.run_number }})"
+          name: "Keel Launcher 3.0.0-keel (build ${{ github.run_number }})"
           body: "Direct APK build from commit ${{ github.sha }}. Download KeelLauncher-debug.apk and install over your existing Keel Launcher."
           make_latest: "true"
           files: KeelLauncher-debug.apk

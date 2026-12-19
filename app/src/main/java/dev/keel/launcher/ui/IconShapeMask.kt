@@ -16,6 +16,7 @@ object IconShapeMask {
                     IconShape.CIRCLE -> 0.50f
                     IconShape.ROUNDED -> 0.22f
                     IconShape.TEARDROP -> 0.42f
+                    IconShape.SQUARE -> 0.08f
                     IconShape.SQUIRCLE -> 0.30f
                 }
                 outline.setRoundRect(0, 0, v.width, v.height, size * ratio)

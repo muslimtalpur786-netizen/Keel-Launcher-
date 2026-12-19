@@ -7,86 +7,127 @@ import android.net.Uri
 import android.provider.Settings
 import android.widget.EditText
 import android.widget.Toast
+import dev.keel.launcher.core.apps.AppCategories
+import dev.keel.launcher.core.folders.FolderStore
 import dev.keel.launcher.core.healer.KeelConfig
+import dev.keel.launcher.core.icons.IconPackEngine
 
-/** Per-app customization dialog: rename, reset label, dock, home grid, hide, info, uninstall. */
+/** Complete per-app customization sheet: rename, icon size, image import, hide label, category, favorite, folder, dock, home, info & uninstall. */
 object AppCustomizeDialog {
     fun show(
         activity: Activity,
         app: AppEntry,
         config: KeelConfig,
-        onSaveConfig: (KeelConfig) -> Unit,
+        currentPage: Int = 0,
+        onPickCustomIcon: (pkg: String) -> Unit = {},
+        onSave: (KeelConfig) -> Unit,
     ) {
         val inDock = app.pkg in config.dock
-        val onHome = app.pkg in config.homePkgs
-        val isHidden = app.pkg in config.hiddenPkgs
-        val hasCustomLabel = config.customLabels.containsKey(app.pkg)
+        val inHome = config.effectivePages().any { app.pkg in it }
+        val isFav = app.pkg in config.favoritePkgs
+        val labelHidden = app.pkg in config.hiddenLabelPkgs
+        val curSize = config.customIconSizes[app.pkg] ?: config.iconSizeDp
+        val display = config.customLabels[app.pkg] ?: app.label
 
-        val options = mutableListOf<Pair<String, () -> Unit>>()
-        options += (if (inDock) "Remove from dock" else "Pin to dock") to {
-            val next = if (inDock) config.dock - app.pkg else (config.dock + app.pkg).takeLast(KeelConfig.MAX_DOCK)
-            onSaveConfig(config.copy(dock = next))
-        }
-        options += (if (onHome) "Remove from home screen" else "Add to home screen") to {
-            val next = if (onHome) config.homePkgs - app.pkg else (config.homePkgs + app.pkg).takeLast(KeelConfig.MAX_HOME)
-            onSaveConfig(config.copy(homePkgs = next))
-        }
-        options += "Rename app" to { showRename(activity, app, config, onSaveConfig) }
-        if (hasCustomLabel) {
-            options += "Reset original name" to {
-                onSaveConfig(config.copy(customLabels = config.customLabels - app.pkg))
-            }
-        }
-        options += (if (isHidden) "Unhide app" else "Hide from drawer") to {
-            val nextHidden = if (isHidden) config.hiddenPkgs - app.pkg else (config.hiddenPkgs + app.pkg).distinct()
-            val nextDock = if (isHidden) config.dock else config.dock - app.pkg
-            val nextHome = if (isHidden) config.homePkgs else config.homePkgs - app.pkg
-            onSaveConfig(config.copy(hiddenPkgs = nextHidden, dock = nextDock, homePkgs = nextHome))
-        }
-        options += "App info" to {
-            safeStart(activity, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${app.pkg}")))
-        }
-        options += "Uninstall" to {
-            safeStart(activity, Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.pkg}")))
-        }
-
-        val currentName = config.customLabels[app.pkg] ?: app.label
+        val options = arrayOf(
+            if (inDock) "Remove from dock" else "Pin to dock",
+            if (inHome) "Remove from home page" else "Add to home page ${currentPage + 1}",
+            "Add to folder (or create new)",
+            if (isFav) "Remove from Favorites" else "Add to Favorites",
+            "Rename app",
+            "Custom icon size (${curSize}dp)",
+            "Import custom icon image",
+            if (labelHidden) "Show label" else "Hide individual label",
+            "Set category (${AppCategories.classify(app.pkg, app.label, config.perAppCategories)})",
+            "Reset app customizations",
+            "Hide from drawer",
+            "App info",
+            "Uninstall",
+        )
         AlertDialog.Builder(activity)
-            .setTitle(currentName)
-            .setItems(options.map { it.first }.toTypedArray()) { _, idx -> options[idx].second() }
+            .setTitle(display)
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> onSave(config.copy(dock = if (inDock) config.dock - app.pkg else (config.dock + app.pkg).takeLast(config.dockCols)))
+                    1 -> {
+                        val pages = config.effectivePages().map { it.toMutableList() }.toMutableList()
+                        while (pages.size <= currentPage) pages.add(mutableListOf())
+                        if (inHome) pages.forEach { it.remove(app.pkg) }
+                        else if (app.pkg !in pages[currentPage]) pages[currentPage].add(app.pkg)
+                        val flat = pages.flatten().distinct()
+                        onSave(config.copy(pages = pages, homePkgs = flat))
+                    }
+                    2 -> showFolderPicker(activity, app, config, currentPage, onSave)
+                    3 -> onSave(config.copy(favoritePkgs = if (isFav) config.favoritePkgs - app.pkg else (config.favoritePkgs + app.pkg).distinct()))
+                    4 -> promptRename(activity, app, config, onSave)
+                    5 -> promptIconSize(activity, app, config, onSave)
+                    6 -> onPickCustomIcon(app.pkg)
+                    7 -> onSave(config.copy(hiddenLabelPkgs = if (labelHidden) config.hiddenLabelPkgs - app.pkg else config.hiddenLabelPkgs + app.pkg))
+                    8 -> {
+                        val cats = AppCategories.MANUAL_CATEGORIES.toTypedArray()
+                        AlertDialog.Builder(activity).setTitle("Category").setItems(cats) { _, i ->
+                            onSave(config.copy(perAppCategories = config.perAppCategories + (app.pkg to cats[i])))
+                        }.show()
+                    }
+                    9 -> {
+                        IconPackEngine.removeCustomIcon(activity, app.pkg)
+                        onSave(config.copy(
+                            customLabels = config.customLabels - app.pkg,
+                            hiddenLabelPkgs = config.hiddenLabelPkgs - app.pkg,
+                            customIconSizes = config.customIconSizes - app.pkg,
+                            perAppCategories = config.perAppCategories - app.pkg,
+                        ))
+                        Toast.makeText(activity, "Reset ${app.label}", Toast.LENGTH_SHORT).show()
+                    }
+                    10 -> onSave(config.copy(
+                        hiddenPkgs = (config.hiddenPkgs + app.pkg).distinct(),
+                        dock = config.dock - app.pkg,
+                        homePkgs = config.homePkgs - app.pkg,
+                        pages = config.pages.map { it - app.pkg },
+                    ))
+                    11 -> try {
+                        activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${app.pkg}")))
+                    } catch (_: Exception) { Toast.makeText(activity, "App info unavailable", Toast.LENGTH_SHORT).show() }
+                    12 -> try {
+                        activity.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.pkg}")))
+                    } catch (_: Exception) { Toast.makeText(activity, "Uninstall unavailable", Toast.LENGTH_SHORT).show() }
+                }
+            }
             .setNegativeButton("Close", null)
             .show()
     }
 
-    private fun showRename(
-        activity: Activity,
-        app: AppEntry,
-        config: KeelConfig,
-        onSaveConfig: (KeelConfig) -> Unit,
-    ) {
-        val input = EditText(activity).apply {
-            setText(config.customLabels[app.pkg] ?: app.label)
-            hint = app.label
-        }
-        AlertDialog.Builder(activity)
-            .setTitle("Rename ${app.label}")
-            .setView(input)
-            .setPositiveButton("Save") { _, _ ->
-                val cleaned = input.text.toString().trim().take(20)
-                val nextLabels = if (cleaned.isEmpty() || cleaned == app.label) {
-                    config.customLabels - app.pkg
-                } else {
-                    config.customLabels + (app.pkg to cleaned)
-                }
-                onSaveConfig(config.copy(customLabels = nextLabels))
+    private fun showFolderPicker(activity: Activity, app: AppEntry, config: KeelConfig, page: Int, onSave: (KeelConfig) -> Unit) {
+        val items = (config.folders.map { it.name } + "+ New folder").toTypedArray()
+        AlertDialog.Builder(activity).setTitle("Add to folder").setItems(items) { _, i ->
+            if (i < config.folders.size) {
+                onSave(config.copy(folders = FolderStore.addApp(config.folders, config.folders[i].id, app.pkg)))
+            } else {
+                val input = EditText(activity).apply { hint = "Folder name" }
+                AlertDialog.Builder(activity).setTitle("New folder").setView(input)
+                    .setPositiveButton("Create") { _, _ ->
+                        val f = FolderStore.create(input.text.toString(), listOf(app.pkg), page)
+                        onSave(config.copy(folders = config.folders + f))
+                    }.setNegativeButton("Cancel", null).show()
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+        }.show()
     }
 
-    private fun safeStart(activity: Activity, intent: Intent) {
-        try { activity.startActivity(intent) } catch (_: Exception) {
-            Toast.makeText(activity, "Not available on this phone", Toast.LENGTH_SHORT).show()
-        }
+    private fun promptRename(activity: Activity, app: AppEntry, config: KeelConfig, onSave: (KeelConfig) -> Unit) {
+        val input = EditText(activity).apply { setText(config.customLabels[app.pkg] ?: app.label) }
+        AlertDialog.Builder(activity).setTitle("Rename ${app.label}").setView(input)
+            .setPositiveButton("Save") { _, _ ->
+                val clean = input.text.toString().trim().take(24)
+                val map = if (clean.isEmpty()) config.customLabels - app.pkg else config.customLabels + (app.pkg to clean)
+                onSave(config.copy(customLabels = map))
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun promptIconSize(activity: Activity, app: AppEntry, config: KeelConfig, onSave: (KeelConfig) -> Unit) {
+        val sizes = arrayOf("Small (40dp)", "Compact (46dp)", "Default (52dp)", "Large (58dp)", "XL (66dp)")
+        val vals = intArrayOf(40, 46, 52, 58, 66)
+        AlertDialog.Builder(activity).setTitle("Icon size for ${app.label}").setItems(sizes) { _, i ->
+            onSave(config.copy(customIconSizes = config.customIconSizes + (app.pkg to vals[i])))
+        }.show()
     }
 }

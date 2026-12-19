@@ -1,110 +1,104 @@
 package dev.keel.launcher.core.healer
 
-import org.json.JSONArray
-import org.json.JSONException
-import org.json.JSONObject
+import dev.keel.launcher.core.folders.LauncherFolder
+import dev.keel.launcher.core.widgets.WidgetPlacement
 
-/** User layout & self-heal settings. Supports seamless v1 -> v2 migration. Never throws. */
+/** Complete v3 launcher configuration. Supports seamless v1 -> v2 -> v3 migration. */
 data class KeelConfig(
+    // Home & Pages
     val dock: List<String> = emptyList(),
     val hiddenPkgs: List<String> = emptyList(),
     val homePkgs: List<String> = emptyList(),
-    val customLabels: Map<String, String> = emptyMap(),
-    val swipeDownNotifications: Boolean = true,
-    val doubleTapLock: Boolean = true,
+    val pages: List<List<String>> = emptyList(),
+    val defaultPage: Int = 0,
+    val infiniteScroll: Boolean = false,
+    val workspaceLocked: Boolean = false,
+    val pageIndicatorStyle: String = "DOTS",
+    val gridCols: Int = 4,
+    val gridRows: Int = 5,
+    val homeMarginDp: Int = 14,
+    val iconSizeDp: Int = 52,
+    val labelSizeSp: Int = 12,
     val showLabels: Boolean = true,
     val showAtAGlance: Boolean = true,
+    val showClock: Boolean = true,
+    // Per-app overrides
+    val customLabels: Map<String, String> = emptyMap(),
+    val hiddenLabelPkgs: List<String> = emptyList(),
+    val customIconSizes: Map<String, Int> = emptyMap(),
+    val perAppCategories: Map<String, String> = emptyMap(),
+    val favoritePkgs: List<String> = emptyList(),
+    // Folders & Widgets
+    val folders: List<LauncherFolder> = emptyList(),
+    val widgets: List<WidgetPlacement> = emptyList(),
+    // Dock
+    val dockEnabled: Boolean = true,
+    val dockCols: Int = 5,
+    val dockHeightDp: Int = 74,
+    val dockRadiusDp: Int = 26,
+    val dockPaddingDp: Int = 8,
+    val dockIconSizeDp: Int = 46,
+    val dockStyle: String = "FROSTED",
     val showDockBg: Boolean = true,
-    val showBadges: Boolean = true,
-    val iconShape: String = "SQUIRCLE",
-    val gridCols: Int = 4,
-    val searchPlacement: String = "BELOW_DOCK",
-    val themeMode: String = "ADAPTIVE",
+    val dockShowLabels: Boolean = false,
+    // Drawer & Search
+    val drawerCols: Int = 4,
     val drawerSort: String = "ALPHA",
+    val drawerAnim: String = "SLIDE",
+    val drawerAlpha: Int = 96,
+    val blurAmount: Int = 18,
+    val showDrawerCategories: Boolean = true,
+    val showDrawerRecent: Boolean = true,
+    val showDrawerFavorites: Boolean = true,
+    val drawerScrollBar: Boolean = true,
+    val searchPlacement: String = "BELOW_DOCK",
+    val searchProvider: String = "GOOGLE",
+    val customSearchUrl: String = "",
+    val searchSuggestions: Boolean = true,
+    val searchHistory: List<String> = emptyList(),
+    // Theme, Icons & Accessibility
+    val themeMode: String = "ADAPTIVE",
+    val accentHex: String = "#FFB84D",
+    val iconShape: String = "SQUIRCLE",
+    val iconPackPkg: String = "",
+    val monochromeIcons: Boolean = false,
+    val themedIcons: Boolean = false,
+    val textScale: Int = 100,
+    val highContrast: Boolean = false,
+    // Animations & Haptics
+    val animDurationMs: Int = 180,
+    val reducedMotion: Boolean = false,
+    val hapticEnabled: Boolean = true,
+    // Gestures
+    val swipeDownNotifications: Boolean = true,
+    val doubleTapLock: Boolean = true,
+    val swipeUpAction: String = "APP_DRAWER",
+    val swipeDownAction: String = "NOTIFICATIONS",
+    val doubleTapAction: String = "LOCK_SCREEN",
+    val twoFingerSwipeAction: String = "SEARCH",
+    val pinchInAction: String = "OVERVIEW",
+    val pinchOutAction: String = "SETTINGS",
+    val longPressAction: String = "SETTINGS",
+    // Notification Badges
+    val showBadges: Boolean = true,
+    val badgeStyle: String = "COUNT",
+    val badgeColorHex: String = "#FFB84D",
+    val badgeSizeDp: Int = 18,
+    val badgePosition: String = "TOP_RIGHT",
+    // Privacy & Dev
+    val checkUpdatesEnabled: Boolean = true,
+    val devOverlay: Boolean = false,
 ) {
-    fun toJson(): String {
-        val labelsObj = JSONObject()
-        customLabels.forEach { (k, v) -> labelsObj.put(k, v) }
-        return JSONObject()
-            .put("v", VERSION)
-            .put("dock", JSONArray(dock))
-            .put("hidden", JSONArray(hiddenPkgs))
-            .put("homePkgs", JSONArray(homePkgs))
-            .put("customLabels", labelsObj)
-            .put("swipeDownNotifications", swipeDownNotifications)
-            .put("doubleTapLock", doubleTapLock)
-            .put("showLabels", showLabels)
-            .put("showAtAGlance", showAtAGlance)
-            .put("showDockBg", showDockBg)
-            .put("showBadges", showBadges)
-            .put("iconShape", iconShape)
-            .put("gridCols", gridCols.coerceIn(4, 5))
-            .put("searchPlacement", searchPlacement)
-            .put("themeMode", themeMode)
-            .put("drawerSort", drawerSort)
-            .toString()
-    }
+    fun effectivePages(): List<List<String>> =
+        if (pages.isNotEmpty()) pages else listOf(homePkgs)
+
+    fun toJson(): String = KeelConfigCodec.encode(this)
 
     companion object {
-        const val VERSION = 2
-        const val MAX_DOCK = 5
-        const val MAX_HOME = 16
+        const val VERSION = 3
+        const val MAX_DOCK = 6
+        const val MAX_HOME = 36
 
-        fun fromJson(raw: String?): KeelConfig? {
-            if (raw.isNullOrBlank()) return null
-            return try {
-                val obj = JSONObject(raw)
-                val v = obj.optInt("v", -1)
-                if (v != 1 && v != VERSION) return null
-                val dockArr = obj.optJSONArray("dock") ?: return null
-                val dock = cleanList(dockArr, MAX_DOCK)
-                if (v == 1) return KeelConfig(dock = dock)
-                val hidden = obj.optJSONArray("hidden")?.let { cleanList(it, 200) } ?: emptyList()
-                val home = obj.optJSONArray("homePkgs")?.let { cleanList(it, MAX_HOME) } ?: emptyList()
-                val labelsMap = mutableMapOf<String, String>()
-                obj.optJSONObject("customLabels")?.let { lo ->
-                    val keys = lo.keys()
-                    while (keys.hasNext()) {
-                        val k = keys.next()
-                        val valStr = lo.optString(k).trim().take(20)
-                        if (valStr.isNotEmpty()) labelsMap[k] = valStr
-                    }
-                }
-                val shape = obj.optString("iconShape", "SQUIRCLE").uppercase()
-                    .takeIf { it in setOf("SQUIRCLE", "CIRCLE", "ROUNDED", "TEARDROP") } ?: "SQUIRCLE"
-                val placement = obj.optString("searchPlacement", "BELOW_DOCK").uppercase()
-                    .takeIf { it in setOf("BELOW_DOCK", "ABOVE_DOCK", "HIDDEN") } ?: "BELOW_DOCK"
-                val theme = obj.optString("themeMode", "ADAPTIVE").uppercase()
-                    .takeIf { it in setOf("ADAPTIVE", "AMOLED", "FROSTED") } ?: "ADAPTIVE"
-                val sort = obj.optString("drawerSort", "ALPHA").uppercase()
-                    .takeIf { it in setOf("ALPHA", "RECENT") } ?: "ALPHA"
-                KeelConfig(
-                    dock = dock,
-                    hiddenPkgs = hidden,
-                    homePkgs = home,
-                    customLabels = labelsMap,
-                    swipeDownNotifications = obj.optBoolean("swipeDownNotifications", true),
-                    doubleTapLock = obj.optBoolean("doubleTapLock", true),
-                    showLabels = obj.optBoolean("showLabels", true),
-                    showAtAGlance = obj.optBoolean("showAtAGlance", true),
-                    showDockBg = obj.optBoolean("showDockBg", true),
-                    showBadges = obj.optBoolean("showBadges", true),
-                    iconShape = shape,
-                    gridCols = obj.optInt("gridCols", 4).coerceIn(4, 5),
-                    searchPlacement = placement,
-                    themeMode = theme,
-                    drawerSort = sort,
-                )
-            } catch (_: JSONException) {
-                null
-            }
-        }
-
-        private fun cleanList(arr: JSONArray, max: Int): List<String> =
-            (0 until arr.length())
-                .map { arr.optString(it).trim() }
-                .filter { it.isNotBlank() }
-                .distinct()
-                .take(max)
+        fun fromJson(raw: String?): KeelConfig? = KeelConfigCodec.decode(raw)
     }
 }

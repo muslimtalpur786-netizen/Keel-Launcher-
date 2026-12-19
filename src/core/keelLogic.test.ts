@@ -265,11 +265,29 @@ test('generated Android project fixes all uploaded typos and includes Shizuku & 
   assert.ok(!shizukuCmds.includes('immersive.navigation=*'));
   assert.ok(shizukuCmds.includes('RESTORE_THREE_BUTTON_NAV'));
 
+  assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/theme/ThemeEngine.kt'));
+  assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/icons/IconPackEngine.kt'));
+  assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/apps/AppCategories.kt'));
+  assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/search/SearchProviders.kt'));
+  assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/healer/KeelConfigCodec.kt'));
+  assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/widgets/WidgetPlacement.kt'));
+  assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/home/HomePagerAdapter.kt'));
+  assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/home/HomeDockRenderer.kt'));
+  assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/home/HomeWorkspaceDialogs.kt'));
+  assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/home/GestureEngine.kt'));
+  assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/settings/SettingsSections.kt'));
+  assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/settings/SettingsDialogs.kt'));
+  assert.ok(byPath.has('app/src/test/java/dev/keel/launcher/core/apps/AppCategoriesTest.kt'));
+  assert.ok(byPath.has('app/src/test/java/dev/keel/launcher/core/search/SearchProvidersTest.kt'));
+  assert.ok((byPath.get('app/build.gradle.kts') ?? '').includes('versionName = "3.0.0-keel"'));
+  assert.ok((byPath.get('app/build.gradle.kts') ?? '').includes('versionCode = 4'));
+  assert.ok(buildYml.includes('3.0.0-keel'));
+
   for (const file of files) {
     if (file.language === 'kotlin') {
       const lines = file.content.split('\n').length;
       assert.ok(lines <= 300, `${file.path} exceeded 300 lines (${lines})`);
-      assert.ok(!file.content.toLowerCase().includes('keelp'), `Typo found in ${file.path}`);
+      assert.ok(!/keelp(?!alette)/i.test(file.content), `Typo found in ${file.path}`);
     }
   }
 });

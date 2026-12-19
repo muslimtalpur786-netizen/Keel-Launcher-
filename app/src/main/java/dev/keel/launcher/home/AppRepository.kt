@@ -7,7 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import java.util.concurrent.Executors
 
-/** Loads launchable apps off the main thread. A bad app never breaks the whole list. */
+/** Loads real launchable apps + install timestamps off the main thread. */
 class AppRepository(private val context: Context) {
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
@@ -15,11 +15,7 @@ class AppRepository(private val context: Context) {
     fun refresh(onDone: (List<AppEntry>) -> Unit) {
         if (io.isShutdown) return
         io.execute {
-            val list = try {
-                load()
-            } catch (_: Exception) {
-                emptyList()
-            }
+            val list = try { load() } catch (_: Exception) { emptyList() }
             main.post { onDone(list) }
         }
     }
@@ -37,15 +33,17 @@ class AppRepository(private val context: Context) {
                 if (ai.packageName == context.packageName) return@mapNotNull null
                 try {
                     val label = info.loadLabel(pm)?.toString()?.takeIf { it.isNotBlank() } ?: ai.packageName
+                    val installTime = try {
+                        pm.getPackageInfo(ai.packageName, 0).firstInstallTime
+                    } catch (_: Exception) { 0L }
                     AppEntry(
                         label = label,
                         pkg = ai.packageName,
                         component = ComponentName(ai.packageName, ai.name),
                         icon = info.loadIcon(pm),
+                        installTime = installTime,
                     )
-                } catch (_: Exception) {
-                    null
-                }
+                } catch (_: Exception) { null }
             }
             .distinctBy { it.component }
             .sortedBy { it.label.lowercase() }

@@ -134,4267 +134,14 @@ export const BUG_AUDIT: BugAuditItem[] = [
     issue: 'Updating required downloading ZIPs and hunting through GitHub Actions artifacts manually.',
     fix: 'Added rolling GitHub Release publishing in build.yml plus opt-in UpdateChecker (strict owner/repo validation, HTTPS-only, semver compare) inside Keel Settings.',
   },
+  {
+    id: 'v3_master_upgrade',
+    severity: 'gap',
+    file: 'app/src/main/java/dev/keel/launcher/',
+    issue: 'Previous v2 APK lacked multi-page home workspace, native widgets, icon packs, custom themes, dock styling, categories, configurable gestures, badge controls, and SAF backup files.',
+    fix: 'Upgraded to v3.0.0-keel (versionCode 4) with multi-page HomePagerAdapter, AppWidgetHost widgets, 2x2 folders, IconPackEngine (appfilter.xml + custom PNG imports + monochrome/themed), 7 themes, dock styles/height/radius/cols, AppCategories & sorting, SearchProviders, GestureEngine, badge customization, 16-section searchable Settings, and v3 SAF backup with restore preview.',
+  },
 ];
-
-const BUILD_YML = `name: build
-on:
-  push:
-  pull_request:
-  workflow_dispatch:
-
-permissions:
-  contents: write
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.9"
-      - name: Test and build debug APK
-        run: gradle --no-daemon testDebugUnitTest assembleDebug
-      - name: Copy APK with clear release filename
-        run: cp app/build/outputs/apk/debug/app-debug.apk KeelLauncher-debug.apk
-      - uses: actions/upload-artifact@v4
-        with:
-          name: keel-debug-apk
-          path: KeelLauncher-debug.apk
-      - name: Update single-repo Latest Release APK
-        if: (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')) || github.event_name == 'workflow_dispatch'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: latest
-          name: "Keel Launcher 2.0.0-keel (build \${{ github.run_number }})"
-          body: "Direct APK build from commit \${{ github.sha }}. Download KeelLauncher-debug.apk and install over your existing Keel Launcher."
-          make_latest: "true"
-          files: KeelLauncher-debug.apk
-`;
-
-const ROOT_GRADLE = `plugins {
-    id("com.android.application") version "8.7.3" apply false
-    id("org.jetbrains.kotlin.android") version "2.0.21" apply false
-}
-`;
-
-const GRADLE_PROPS = `org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8
-android.useAndroidX=true
-android.nonTransitiveRClass=true
-kotlin.code.style=official
-`;
-
-const SETTINGS_GRADLE = `pluginManagement {
-    repositories {
-        google()
-        mavenCentral()
-        gradlePluginPortal()
-    }
-}
-dependencyResolutionManagement {
-    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-    repositories {
-        google()
-        mavenCentral()
-    }
-}
-rootProject.name = "Keel"
-include(":app")
-`;
-
-const GITIGNORE = `*.iml
-.gradle/
-build/
-local.properties
-.idea/
-.DS_Store
-captures/
-*.apk
-*.aab
-*.jks
-*.keystore
-`;
-
-const README_MD = `# Keel: Stay steady
-
-A small, stable, self-healing Android launcher built to handle restricted OEM phones (Xiaomi HyperOS first) with optional Shizuku-powered repairs and rollbacks.
-
-## Get the APK (no Android Studio needed)
-1. Connect or push this folder to your single GitHub repo (__KEEL_REPO_LABEL__).
-2. On every push to \`main\`, GitHub Actions tests the code, builds the APK, and updates the single **Latest** release (__KEEL_RELEASES_URL__).
-3. Download \`KeelLauncher-debug.apk\` and install it over your existing Keel app (allow "Install unknown apps").
-4. In **Keel > Settings > Updates (GitHub Repo)**, enter \`owner/repo\` once (pre-filled if configured before export) and tap **Check for updates** anytime.
-5. Open **Keel**, tap **Set Keel as home app**, and walk through **Health & help**. Optional: start **Shizuku** (Wireless Debugging or ADB) and tap **Grant Shizuku** for one-tap fixes with rollback support.
-
-## What Shizuku unlocks (no root)
-- Assign default HOME role (\`cmd role add-role-holder\`)
-- Grant \`WRITE_SECURE_SETTINGS\` once so self-healing survives reboots
-- Whitelist Keel from Doze and set active standby bucket
-- Normalize animation scales to \`0.5x\` (prevents Recents glitches)
-- Lift Android 12–15 phantom process killer cap
-- Allow background activity/overlay & Xiaomi custom AppOps (10008/10021)
-- Expand notification shade on swipe-down & lock screen via keyevent 223 (keeps biometrics)
-- Apply HyperOS/MIUI navigation workaround (immersive nav bar + gesture pill hide)
-
-## Honest OEM note
-No non-root app can rewrite proprietary \`com.miui.home\` SystemUI recents animations on HyperOS 2/3. Shizuku hides the bulky nav bar and enables edge-gesture helpers cleanly; if Xiaomi resets autostart after a reboot, re-open **Health & help** to re-apply or copy the debug report.
-
-## Build locally
-\`\`\`sh
-gradle --no-daemon testDebugUnitTest assembleDebug
-\`\`\`
-`;
-
-const AGENTS_MD = `# AGENTS.md: rules for Keel
-
-Project: **Keel**, an Android launcher. Kotlin + plain Views (no Compose in core).
-Goal: small, stable, self-healing, works on restricted OEM phones (Xiaomi HyperOS first).
-Test device: Redmi Note 13 Pro 4G, HyperOS 3 (Android 15). minSdk 26.
-
-## Hard rules
-1. Read \`docs/ARCHITECTURE.md\` first. Do not change the structure without asking.
-2. Smallest change that works. No refactors, no drive-by edits.
-3. No new dependency without owner approval. Current: core-ktx, recyclerview, shizuku api/provider.
-4. Files under 300 lines, functions under 40. One job per file.
-5. Never crash on bad data: validate, fall back, continue. No \`!!\` on external data.
-6. Pure logic goes in plain Kotlin classes with unit tests. Android code stays thin.
-7. Every bug fix adds a unit test or a written repro.
-8. No network, analytics, or ads. Ever.
-9. No new permission without a written reason in the PR.
-10. "Done" means CI is green (testDebugUnitTest + assembleDebug).
-
-## Bug reports
-Open Keel > long-press home > Health & help > "Copy debug report", paste it first.
-`;
-
-const COPILOT_MD = `Follow AGENTS.md and docs/ARCHITECTURE.md in this repo.
-Key rules: Kotlin + Views, smallest possible change, no network,
-files under 300 lines, never crash on bad data, add a unit test for every fix,
-CI (gradle testDebugUnitTest assembleDebug) must stay green.
-`;
-
-const ARCH_MD = `# Keel Architecture
-
-Keel keeps Android framework code thin and puts rules, parsing, and command catalogs in pure Kotlin classes with JVM unit tests.
-
-## Packages
-- \`core/compat/\`: \`DeviceProfile\` (detects OEM & ROM version) + \`OemFixCatalog\` (multi-OEM restrictions + rollback commands).
-- \`core/shizuku/\`: \`ShizukuCommands\` (allowlisted pure command builder, no arbitrary user shell injection) + \`ShizukuBridge\` (binder state, permission request, safe process execution).
-- \`core/healer/\`: \`CrashPolicy\` (pure crash-loop threshold), \`CrashGuard\` (safe mode & sync commit), \`KeelConfig\` (v2 JSON with v1 migration), \`ConfigStore\` (\`current\` + \`last_good\` rollback).
-- \`core/health/\`: \`HealthChecks\` (evaluates device & OEM state with Intent + Shizuku fixes), \`DebugReport\` (copyable plain-text report).
-- \`home/\`: \`HomeActivity\`, \`HomeMenus\`, \`AppRepository\`, \`AppAdapter\`, \`AppEntry\`.
-- \`health/\`: \`HealthActivity\` (setup wizard, Shizuku permission, one-tap fix & rollback, debug report).
-
-## Safety invariants
-1. Every Shizuku command is referenced by ID from \`ShizukuCommands\` and has a matching rollback command.
-2. Config writes always snapshot the previous valid JSON to \`last_good\`.
-3. Three crashes within 5 minutes trigger Safe Mode (defaults loaded, writes paused) until user recovers.
-4. Network is strictly opt-in for user-triggered GitHub Releases update checks (\`UpdateChecker\`); zero telemetry, zero ads.
-`;
-
-const APP_GRADLE = `plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-}
-
-android {
-    namespace = "dev.keel.launcher"
-    compileSdk = 35
-
-    defaultConfig {
-        applicationId = "dev.keel.launcher"
-        minSdk = 26
-        targetSdk = 35
-        versionCode = 3
-        versionName = "2.0.0-keel"
-    }
-
-    buildTypes {
-        release {
-            isMinifyEnabled = true
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro",
-            )
-        }
-    }
-
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
-    testOptions {
-        unitTests.isReturnDefaultValues = true
-    }
-}
-
-dependencies {
-    implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.recyclerview:recyclerview:1.3.2")
-    implementation("dev.rikka.shizuku:api:13.1.5")
-    implementation("dev.rikka.shizuku:provider:13.1.5")
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20240303")
-}
-`;
-
-const PROGUARD_RULES = `# Keep Shizuku binder & provider classes
--keep class rikka.shizuku.** { *; }
--keep interface rikka.shizuku.** { *; }
--dontwarn rikka.shizuku.**
-`;
-
-const MANIFEST_XML = `<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
-    <!-- Required so a launcher can list installed apps on Android 11+ -->
-    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
-    <!-- Allows optional swipe-down notification shade fallback -->
-    <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
-    <!-- Allows Uninstall action from app long-press menu -->
-    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
-    <!-- Opt-in only: checks your configured GitHub repo Releases when you tap Check for updates -->
-    <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Optional privileged permission granted once by user via Shizuku/ADB -->
-    <uses-permission
-        android:name="android.permission.WRITE_SECURE_SETTINGS"
-        tools:ignore="ProtectedPermissions"
-        xmlns:tools="http://schemas.android.com/tools" />
-
-    <queries>
-        <intent>
-            <action android:name="android.intent.action.MAIN" />
-            <category android:name="android.intent.category.LAUNCHER" />
-        </intent>
-        <package android:name="moe.shizuku.privileged.api" />
-    </queries>
-
-    <application
-        android:name=".KeelApp"
-        android:allowBackup="false"
-        android:enableOnBackInvokedCallback="true"
-        android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
-        android:roundIcon="@mipmap/ic_launcher_round"
-        android:supportsRtl="true"
-        android:theme="@style/Theme.Keel">
-
-        <activity
-            android:name=".home.HomeActivity"
-            android:clearTaskOnLaunch="true"
-            android:exported="true"
-            android:launchMode="singleTask"
-            android:resumeWhilePausing="true"
-            android:stateNotNeeded="true"
-            android:theme="@style/Theme.Keel.Home"
-            android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.HOME" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity>
-
-        <activity
-            android:name=".health.HealthActivity"
-            android:exported="true"
-            android:label="@string/health_title">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
-
-        <activity
-            android:name=".health.TroubleshootActivity"
-            android:exported="false"
-            android:label="@string/troubleshoot_title" />
-
-        <activity
-            android:name=".settings.HomeSettingsActivity"
-            android:exported="false"
-            android:label="@string/home_settings_title" />
-
-        <activity
-            android:name=".settings.KeelSettingsActivity"
-            android:exported="false"
-            android:label="@string/keel_settings_title" />
-
-        <service
-            android:name=".core.notifications.BadgeListenerService"
-            android:exported="true"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
-        </service>
-
-        <provider
-            android:name="rikka.shizuku.ShizukuProvider"
-            android:authorities="\${applicationId}.shizuku"
-            android:enabled="true"
-            android:exported="true"
-            android:multiprocess="false"
-            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
-    </application>
-</manifest>
-`;
-
-const KEEL_APP_KT = `package dev.keel.launcher
-
-import android.app.Application
-import dev.keel.launcher.core.healer.CrashGuard
-import dev.keel.launcher.core.shizuku.ShizukuBridge
-
-class KeelApp : Application() {
-    lateinit var crashGuard: CrashGuard
-        private set
-
-    override fun onCreate() {
-        super.onCreate()
-        crashGuard = CrashGuard(this).also { it.install() }
-        ShizukuBridge.init()
-    }
-}
-`;
-
-const DEVICE_PROFILE_KT = `package dev.keel.launcher.core.compat
-
-import android.os.Build
-
-/** Detects phone family and ROM version to select compatible Shizuku & Intent fixes. */
-data class DeviceProfile(
-    val manufacturer: String,
-    val model: String,
-    val sdk: Int,
-    val release: String,
-    val family: OemFamily,
-    val romVersion: String?,
-) {
-    val xiaomiFamily: Boolean get() = family == OemFamily.HYPEROS || family == OemFamily.MIUI
-    val needsNavWorkaround: Boolean
-        get() = family in setOf(
-            OemFamily.HYPEROS,
-            OemFamily.MIUI,
-            OemFamily.COLOROS,
-            OemFamily.ORIGINOS,
-            OemFamily.OXYGENOS,
-            OemFamily.REALMEUI,
-            OemFamily.MAGICOS,
-            OemFamily.HARMONYOS,
-        )
-
-    fun romLabel(): String = "$family\${romVersion?.let { " $it" } ?: ""}"
-
-    fun summary(): String = buildString {
-        appendLine("Device: $manufacturer $model")
-        appendLine("Android $release (API $sdk)")
-        appendLine("ROM: $family\${romVersion?.let { " ($it)" } ?: ""}")
-        append("Navigation limit: \${if (needsNavWorkaround) "OEM restricted — button mode recommended" else "Standard Android"}")
-    }
-
-    companion object {
-        fun detect(): DeviceProfile {
-            val brand = "\${Build.MANUFACTURER} \${Build.BRAND}".lowercase()
-            val hyperOs = sysProp("ro.mi.os.version.name")
-            val miui = sysProp("ro.miui.ui.version.name")
-            val oneUi = sysProp("ro.build.version.oneui")
-            val colorOs = sysProp("ro.build.version.oplusrom")
-            val originOs = sysProp("ro.vivo.os.version")
-            val magicOs = sysProp("ro.build.version.magic")
-            val emui = sysProp("ro.build.version.emui")
-
-            val (family, version) = when {
-                hyperOs != null -> OemFamily.HYPEROS to hyperOs
-                miui != null || brand.contains("xiaomi") || brand.contains("redmi") || brand.contains("poco") ->
-                    OemFamily.MIUI to miui
-                oneUi != null || brand.contains("samsung") -> OemFamily.ONEUI to oneUi
-                brand.contains("oneplus") -> OemFamily.OXYGENOS to colorOs
-                brand.contains("realme") -> OemFamily.REALMEUI to colorOs
-                colorOs != null || brand.contains("oppo") -> OemFamily.COLOROS to colorOs
-                originOs != null || brand.contains("vivo") || brand.contains("iqoo") ->
-                    OemFamily.ORIGINOS to originOs
-                magicOs != null || brand.contains("honor") -> OemFamily.MAGICOS to magicOs
-                emui != null || brand.contains("huawei") -> OemFamily.HARMONYOS to emui
-                brand.contains("nothing") -> OemFamily.NOTHINGOS to null
-                else -> OemFamily.AOSP to null
-            }
-
-            return DeviceProfile(
-                manufacturer = Build.MANUFACTURER,
-                model = Build.MODEL,
-                sdk = Build.VERSION.SDK_INT,
-                release = Build.VERSION.RELEASE,
-                family = family,
-                romVersion = version,
-            )
-        }
-
-        private fun sysProp(key: String): String? = try {
-            val cls = Class.forName("android.os.SystemProperties")
-            (cls.getMethod("get", String::class.java).invoke(null, key) as? String)
-                ?.takeIf { it.isNotBlank() }
-        } catch (_: Throwable) {
-            null
-        }
-    }
-}
-
-enum class OemFamily {
-    HYPEROS,
-    MIUI,
-    ONEUI,
-    COLOROS,
-    ORIGINOS,
-    OXYGENOS,
-    REALMEUI,
-    MAGICOS,
-    HARMONYOS,
-    NOTHINGOS,
-    AOSP,
-}
-`;
-
-const OEM_FIX_CATALOG_KT = `package dev.keel.launcher.core.compat
-
-import dev.keel.launcher.core.shizuku.ShizukuCommandId
-
-data class OemFixRule(
-    val id: String,
-    val title: String,
-    val detail: String,
-    val commandId: ShizukuCommandId,
-    val families: Set<OemFamily>?, // null = all devices
-)
-
-/** Pure catalog mapping OEM families to safe, reversible Shizuku command IDs. */
-object OemFixCatalog {
-    val all: List<OemFixRule> = listOf(
-        OemFixRule(
-            id = "role_home",
-            title = "Force default HOME role",
-            detail = "Assigns android.app.role.HOME to Keel directly via RoleManager.",
-            commandId = ShizukuCommandId.SET_HOME_ROLE,
-            families = null,
-        ),
-        OemFixRule(
-            id = "secure_settings",
-            title = "Grant WRITE_SECURE_SETTINGS",
-            detail = "One-time grant so Keel self-heals animations and gestures after reboot.",
-            commandId = ShizukuCommandId.GRANT_SECURE_SETTINGS,
-            families = null,
-        ),
-        OemFixRule(
-            id = "doze_exempt",
-            title = "Exempt from Doze & battery kill",
-            detail = "Adds Keel to DeviceIdle whitelist and sets active standby bucket.",
-            commandId = ShizukuCommandId.EXEMPT_DOZE,
-            families = null,
-        ),
-        OemFixRule(
-            id = "anim_half",
-            title = "Normalize animations to 0.5x",
-            detail = "Avoids Recents glitches caused by 0x animation scale.",
-            commandId = ShizukuCommandId.SET_ANIMATION_HALF,
-            families = null,
-        ),
-        OemFixRule(
-            id = "phantom_procs",
-            title = "Lift phantom process killer",
-            detail = "Prevents Android 12–15 from killing helper processes after 32 instances.",
-            commandId = ShizukuCommandId.DISABLE_PHANTOM_KILLER,
-            families = null,
-        ),
-        OemFixRule(
-            id = "hyperos_nav",
-            title = "Keep 3-button nav bar safe",
-            detail = "Clears broken immersive/hidden nav flags so HyperOS navigation stays usable.",
-            commandId = ShizukuCommandId.HYPEROS_NAV_BRIDGE,
-            families = setOf(OemFamily.HYPEROS, OemFamily.MIUI),
-        ),
-        OemFixRule(
-            id = "hyperos_appops",
-            title = "HyperOS autostart & pop-up AppOps",
-            detail = "Enables custom MIUI/HyperOS AppOps 10008 and 10021.",
-            commandId = ShizukuCommandId.HYPEROS_AUTOSTART_OPS,
-            families = setOf(OemFamily.HYPEROS, OemFamily.MIUI),
-        ),
-    )
-
-    fun forFamily(family: OemFamily): List<OemFixRule> =
-        all.filter { it.families == null || family in it.families }
-}
-`;
-
-const SHIZUKU_COMMANDS_KT = `package dev.keel.launcher.core.shizuku
-
-enum class ShizukuCommandId {
-    SET_HOME_ROLE,
-    GRANT_SECURE_SETTINGS,
-    EXEMPT_DOZE,
-    SET_ANIMATION_HALF,
-    DISABLE_PHANTOM_KILLER,
-    ALLOW_BG_OPS,
-    HYPEROS_NAV_BRIDGE,
-    RESTORE_THREE_BUTTON_NAV,
-    HYPEROS_AUTOSTART_OPS,
-    EXPAND_NOTIFICATIONS,
-    LOCK_SCREEN_SLEEP,
-    COMPILE_SPEED_PROFILE,
-    ENABLE_NOTIFICATION_BADGES,
-    UNLOCK_PEAK_REFRESH,
-}
-
-data class CommandPair(
-    val apply: String,
-    val rollback: String,
-)
-
-/**
- * Pure, allowlisted command definitions.
- * Package name is strictly validated to prevent shell injection.
- * Note: HyperOS 3.0 blocks native 3rd-party gesture dispatch without root;
- * Keel NEVER hides the nav bar just to show a non-functional gesture pill.
- */
-object ShizukuCommands {
-    private val pkgRegex = Regex("^[a-zA-Z0-9._]+$")
-
-    fun build(id: ShizukuCommandId, packageName: String): CommandPair {
-        require(pkgRegex.matches(packageName)) { "Invalid package name" }
-        return when (id) {
-            ShizukuCommandId.SET_HOME_ROLE -> CommandPair(
-                apply = "cmd role add-role-holder --user 0 android.app.role.HOME $packageName",
-                rollback = "cmd role remove-role-holder --user 0 android.app.role.HOME $packageName",
-            )
-            ShizukuCommandId.GRANT_SECURE_SETTINGS -> CommandPair(
-                apply = "pm grant $packageName android.permission.WRITE_SECURE_SETTINGS",
-                rollback = "pm revoke $packageName android.permission.WRITE_SECURE_SETTINGS",
-            )
-            ShizukuCommandId.EXEMPT_DOZE -> CommandPair(
-                apply = "dumpsys deviceidle whitelist +$packageName && am set-standby-bucket $packageName active",
-                rollback = "dumpsys deviceidle whitelist -$packageName && am set-standby-bucket $packageName working_set",
-            )
-            ShizukuCommandId.SET_ANIMATION_HALF -> CommandPair(
-                apply = "settings put global window_animation_scale 0.5 && settings put global transition_animation_scale 0.5 && settings put global animator_duration_scale 0.5",
-                rollback = "settings put global window_animation_scale 1.0 && settings put global transition_animation_scale 1.0 && settings put global animator_duration_scale 1.0",
-            )
-            ShizukuCommandId.DISABLE_PHANTOM_KILLER -> CommandPair(
-                apply = "settings put global settings_enable_monitor_phantom_procs false && device_config put activity_manager max_phantom_processes 2147483647",
-                rollback = "settings put global settings_enable_monitor_phantom_procs true && device_config put activity_manager max_phantom_processes 32",
-            )
-            ShizukuCommandId.ALLOW_BG_OPS -> CommandPair(
-                apply = "appops set $packageName RUN_IN_BACKGROUND allow && appops set $packageName RUN_ANY_IN_BACKGROUND allow && appops set $packageName SYSTEM_ALERT_WINDOW allow",
-                rollback = "appops set $packageName RUN_IN_BACKGROUND default && appops set $packageName RUN_ANY_IN_BACKGROUND default && appops set $packageName SYSTEM_ALERT_WINDOW default",
-            )
-            ShizukuCommandId.HYPEROS_NAV_BRIDGE -> CommandPair(
-                apply = "settings put global force_fsg_nav_bar 0 && settings put secure hide_gesture_line 0 && settings put global policy_control null*",
-                rollback = "settings put global force_fsg_nav_bar 0 && settings put secure hide_gesture_line 0 && settings put global policy_control null*",
-            )
-            ShizukuCommandId.RESTORE_THREE_BUTTON_NAV -> CommandPair(
-                apply = "cmd overlay enable com.android.internal.systemui.navbar.threebutton && settings put global force_fsg_nav_bar 0 && settings put secure hide_gesture_line 0 && settings put global policy_control null*",
-                rollback = "cmd overlay enable com.android.internal.systemui.navbar.threebutton && settings put global force_fsg_nav_bar 0",
-            )
-            ShizukuCommandId.HYPEROS_AUTOSTART_OPS -> CommandPair(
-                apply = "cmd appops set $packageName 10008 allow && cmd appops set $packageName 10021 allow",
-                rollback = "cmd appops set $packageName 10008 default && cmd appops set $packageName 10021 default",
-            )
-            ShizukuCommandId.EXPAND_NOTIFICATIONS -> CommandPair(
-                apply = "cmd statusbar expand-notifications",
-                rollback = "cmd statusbar collapse",
-            )
-            ShizukuCommandId.LOCK_SCREEN_SLEEP -> CommandPair(
-                apply = "input keyevent 223",
-                rollback = "input keyevent 224",
-            )
-            ShizukuCommandId.COMPILE_SPEED_PROFILE -> CommandPair(
-                apply = "cmd package compile -m speed-profile -f $packageName",
-                rollback = "cmd package compile --reset $packageName",
-            )
-            ShizukuCommandId.ENABLE_NOTIFICATION_BADGES -> CommandPair(
-                apply = "cmd notification allow_listener $packageName/$packageName.core.notifications.BadgeListenerService && settings put secure notification_badging 1",
-                rollback = "cmd notification disallow_listener $packageName/$packageName.core.notifications.BadgeListenerService && settings put secure notification_badging 0",
-            )
-            ShizukuCommandId.UNLOCK_PEAK_REFRESH -> CommandPair(
-                apply = "settings put system peak_refresh_rate 120.0 && settings put global window_animation_scale 0.5 && settings put global transition_animation_scale 0.5 && settings put global animator_duration_scale 0.5",
-                rollback = "settings delete system peak_refresh_rate && settings put global window_animation_scale 1.0 && settings put global transition_animation_scale 1.0 && settings put global animator_duration_scale 1.0",
-            )
-        }
-    }
-}
-`;
-
-const SHIZUKU_BRIDGE_KT = `package dev.keel.launcher.core.shizuku
-
-import android.content.pm.PackageManager
-import rikka.shizuku.Shizuku
-import java.io.BufferedReader
-import java.io.InputStreamReader
-import java.util.concurrent.TimeUnit
-
-enum class ShizukuStatus { NOT_RUNNING, NEEDS_PERMISSION, READY }
-
-data class ShellResult(val ok: Boolean, val output: String)
-
-/** Thin safe wrapper around Shizuku binder APIs. Never throws on missing service. */
-object ShizukuBridge {
-    private const val REQ_CODE = 1004
-    private const val TIMEOUT_SEC = 8L
-
-    @Volatile
-    private var binderAlive: Boolean = false
-
-    fun init() {
-        try {
-            Shizuku.addBinderReceivedListenerSticky { binderAlive = true }
-            Shizuku.addBinderDeadListener { binderAlive = false }
-        } catch (_: Throwable) {
-            binderAlive = false
-        }
-    }
-
-    fun status(): ShizukuStatus = try {
-        if (!binderAlive && !Shizuku.pingBinder()) ShizukuStatus.NOT_RUNNING
-        else if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) ShizukuStatus.READY
-        else ShizukuStatus.NEEDS_PERMISSION
-    } catch (_: Throwable) {
-        ShizukuStatus.NOT_RUNNING
-    }
-
-    fun requestPermission(): Boolean = try {
-        if (status() == ShizukuStatus.NEEDS_PERMISSION && !Shizuku.shouldShowRequestPermissionRationale()) {
-            Shizuku.requestPermission(REQ_CODE)
-            true
-        } else {
-            false
-        }
-    } catch (_: Throwable) {
-        false
-    }
-
-    fun run(id: ShizukuCommandId, packageName: String, rollback: Boolean = false): ShellResult {
-        if (status() != ShizukuStatus.READY) {
-            return ShellResult(false, "Shizuku is not ready")
-        }
-        val pair = ShizukuCommands.build(id, packageName)
-        val cmd = if (rollback) pair.rollback else pair.apply
-        return execShell(cmd)
-    }
-
-    private fun execShell(command: String): ShellResult = try {
-        val method = Shizuku::class.java.getDeclaredMethod(
-            "newProcess",
-            Array<String>::class.java,
-            Array<String>::class.java,
-            String::class.java,
-        )
-        method.isAccessible = true
-        val process = method.invoke(null, arrayOf("sh", "-c", command), null, null) as Process
-        val finished = process.waitFor(TIMEOUT_SEC, TimeUnit.SECONDS)
-        if (!finished) {
-            process.destroy()
-            return ShellResult(false, "Command timed out")
-        }
-        val out = BufferedReader(InputStreamReader(process.inputStream)).readText().trim()
-        val err = BufferedReader(InputStreamReader(process.errorStream)).readText().trim()
-        val ok = process.exitValue() == 0
-        ShellResult(ok, (if (ok) out else err).ifBlank { if (ok) "ok" else "exit \${process.exitValue()}" })
-    } catch (e: Throwable) {
-        ShellResult(false, e.message ?: "Shizuku execution failed")
-    }
-}
-`;
-
-const CRASH_POLICY_KT = `package dev.keel.launcher.core.healer
-
-/** Pure logic (unit-tested): when do repeated crashes mean "enter safe mode"? */
-object CrashPolicy {
-    const val LIMIT = 3
-    const val WINDOW_MS = 5 * 60 * 1000L
-
-    fun shouldEnterSafeMode(crashTimes: List<Long>, now: Long): Boolean =
-        crashTimes.count { now >= it && now - it <= WINDOW_MS } >= LIMIT
-}
-`;
-
-const CRASH_GUARD_KT = `package dev.keel.launcher.core.healer
-
-import android.content.Context
-
-/**
- * Records crashes and flips Keel into safe mode after a crash loop.
- * Safe mode = default config, no saving. User exits it manually.
- */
-class CrashGuard(context: Context) {
-    private val prefs = context.getSharedPreferences("keel_crash", Context.MODE_PRIVATE)
-
-    val isSafeMode: Boolean get() = prefs.getBoolean(KEY_SAFE, false)
-    val lastCrash: String? get() = prefs.getString(KEY_LAST, null)
-
-    fun install() {
-        if (CrashPolicy.shouldEnterSafeMode(times(), System.currentTimeMillis())) {
-            prefs.edit().putBoolean(KEY_SAFE, true).apply()
-        }
-        val previous = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            try {
-                record(error)
-            } catch (_: Throwable) {
-                // never let the recorder itself crash
-            }
-            previous?.uncaughtException(thread, error)
-        }
-    }
-
-    /** Called once the home screen has stayed alive for a few seconds. */
-    fun markStable() {
-        if (!isSafeMode) prefs.edit().remove(KEY_TIMES).apply()
-    }
-
-    fun exitSafeMode() {
-        prefs.edit().remove(KEY_TIMES).putBoolean(KEY_SAFE, false).apply()
-    }
-
-    private fun times(): List<Long> =
-        (prefs.getString(KEY_TIMES, "") ?: "").split(",").mapNotNull { it.toLongOrNull() }
-
-    private fun record(error: Throwable) {
-        val all = (times() + System.currentTimeMillis()).takeLast(10)
-        val frames = error.stackTrace.take(5).joinToString("\\n") { "  at $it" }
-        prefs.edit()
-            .putString(KEY_TIMES, all.joinToString(","))
-            .putString(KEY_LAST, "\${error.javaClass.name}: \${error.message}\\n$frames")
-            .commit()
-    }
-
-    private companion object {
-        const val KEY_SAFE = "safe"
-        const val KEY_TIMES = "times"
-        const val KEY_LAST = "last"
-    }
-}
-`;
-
-const KEEL_CONFIG_KT = `package dev.keel.launcher.core.healer
-
-import org.json.JSONArray
-import org.json.JSONException
-import org.json.JSONObject
-
-/** User layout & self-heal settings. Supports seamless v1 -> v2 migration. Never throws. */
-data class KeelConfig(
-    val dock: List<String> = emptyList(),
-    val hiddenPkgs: List<String> = emptyList(),
-    val homePkgs: List<String> = emptyList(),
-    val customLabels: Map<String, String> = emptyMap(),
-    val swipeDownNotifications: Boolean = true,
-    val doubleTapLock: Boolean = true,
-    val showLabels: Boolean = true,
-    val showAtAGlance: Boolean = true,
-    val showDockBg: Boolean = true,
-    val showBadges: Boolean = true,
-    val iconShape: String = "SQUIRCLE",
-    val gridCols: Int = 4,
-    val searchPlacement: String = "BELOW_DOCK",
-    val themeMode: String = "ADAPTIVE",
-    val drawerSort: String = "ALPHA",
-) {
-    fun toJson(): String {
-        val labelsObj = JSONObject()
-        customLabels.forEach { (k, v) -> labelsObj.put(k, v) }
-        return JSONObject()
-            .put("v", VERSION)
-            .put("dock", JSONArray(dock))
-            .put("hidden", JSONArray(hiddenPkgs))
-            .put("homePkgs", JSONArray(homePkgs))
-            .put("customLabels", labelsObj)
-            .put("swipeDownNotifications", swipeDownNotifications)
-            .put("doubleTapLock", doubleTapLock)
-            .put("showLabels", showLabels)
-            .put("showAtAGlance", showAtAGlance)
-            .put("showDockBg", showDockBg)
-            .put("showBadges", showBadges)
-            .put("iconShape", iconShape)
-            .put("gridCols", gridCols.coerceIn(4, 5))
-            .put("searchPlacement", searchPlacement)
-            .put("themeMode", themeMode)
-            .put("drawerSort", drawerSort)
-            .toString()
-    }
-
-    companion object {
-        const val VERSION = 2
-        const val MAX_DOCK = 5
-        const val MAX_HOME = 16
-
-        fun fromJson(raw: String?): KeelConfig? {
-            if (raw.isNullOrBlank()) return null
-            return try {
-                val obj = JSONObject(raw)
-                val v = obj.optInt("v", -1)
-                if (v != 1 && v != VERSION) return null
-                val dockArr = obj.optJSONArray("dock") ?: return null
-                val dock = cleanList(dockArr, MAX_DOCK)
-                if (v == 1) return KeelConfig(dock = dock)
-                val hidden = obj.optJSONArray("hidden")?.let { cleanList(it, 200) } ?: emptyList()
-                val home = obj.optJSONArray("homePkgs")?.let { cleanList(it, MAX_HOME) } ?: emptyList()
-                val labelsMap = mutableMapOf<String, String>()
-                obj.optJSONObject("customLabels")?.let { lo ->
-                    val keys = lo.keys()
-                    while (keys.hasNext()) {
-                        val k = keys.next()
-                        val valStr = lo.optString(k).trim().take(20)
-                        if (valStr.isNotEmpty()) labelsMap[k] = valStr
-                    }
-                }
-                val shape = obj.optString("iconShape", "SQUIRCLE").uppercase()
-                    .takeIf { it in setOf("SQUIRCLE", "CIRCLE", "ROUNDED", "TEARDROP") } ?: "SQUIRCLE"
-                val placement = obj.optString("searchPlacement", "BELOW_DOCK").uppercase()
-                    .takeIf { it in setOf("BELOW_DOCK", "ABOVE_DOCK", "HIDDEN") } ?: "BELOW_DOCK"
-                val theme = obj.optString("themeMode", "ADAPTIVE").uppercase()
-                    .takeIf { it in setOf("ADAPTIVE", "AMOLED", "FROSTED") } ?: "ADAPTIVE"
-                val sort = obj.optString("drawerSort", "ALPHA").uppercase()
-                    .takeIf { it in setOf("ALPHA", "RECENT") } ?: "ALPHA"
-                KeelConfig(
-                    dock = dock,
-                    hiddenPkgs = hidden,
-                    homePkgs = home,
-                    customLabels = labelsMap,
-                    swipeDownNotifications = obj.optBoolean("swipeDownNotifications", true),
-                    doubleTapLock = obj.optBoolean("doubleTapLock", true),
-                    showLabels = obj.optBoolean("showLabels", true),
-                    showAtAGlance = obj.optBoolean("showAtAGlance", true),
-                    showDockBg = obj.optBoolean("showDockBg", true),
-                    showBadges = obj.optBoolean("showBadges", true),
-                    iconShape = shape,
-                    gridCols = obj.optInt("gridCols", 4).coerceIn(4, 5),
-                    searchPlacement = placement,
-                    themeMode = theme,
-                    drawerSort = sort,
-                )
-            } catch (_: JSONException) {
-                null
-            }
-        }
-
-        private fun cleanList(arr: JSONArray, max: Int): List<String> =
-            (0 until arr.length())
-                .map { arr.optString(it).trim() }
-                .filter { it.isNotBlank() }
-                .distinct()
-                .take(max)
-    }
-}
-`;
-
-const CONFIG_STORE_KT = `package dev.keel.launcher.core.healer
-
-import android.content.Context
-
-/** Saves config and keeps the previous valid copy so a corrupt file rolls back cleanly. */
-class ConfigStore(context: Context) {
-    private val prefs = context.getSharedPreferences("keel_config", Context.MODE_PRIVATE)
-
-    fun load(): KeelConfig =
-        KeelConfig.fromJson(prefs.getString(CURRENT, null))
-            ?: KeelConfig.fromJson(prefs.getString(LAST_GOOD, null))
-            ?: KeelConfig()
-
-    fun save(config: KeelConfig) {
-        val old = prefs.getString(CURRENT, null)
-        prefs.edit().apply {
-            if (KeelConfig.fromJson(old) != null) putString(LAST_GOOD, old)
-            putString(CURRENT, config.toJson())
-        }.apply()
-    }
-
-    private companion object {
-        const val CURRENT = "current"
-        const val LAST_GOOD = "last_good"
-    }
-}
-`;
-
-const DEBUG_REPORT_KT = `package dev.keel.launcher.core.health
-
-import android.content.Context
-import dev.keel.launcher.core.compat.DeviceProfile
-import dev.keel.launcher.core.healer.CrashGuard
-import dev.keel.launcher.core.shizuku.ShizukuBridge
-
-/** Plain text block users can paste anywhere for rapid troubleshooting. */
-object DebugReport {
-    fun build(ctx: Context, profile: DeviceProfile, checks: List<Check>, guard: CrashGuard): String =
-        buildString {
-            appendLine("Keel debug report")
-            appendLine("App: \${versionName(ctx)}")
-            appendLine(profile.summary())
-            appendLine("Shizuku: \${ShizukuBridge.status()}")
-            appendLine("Safe mode: \${guard.isSafeMode}")
-            appendLine("Checks:")
-            checks.forEach { appendLine("- [\${it.status}] \${it.title}: \${it.detail}") }
-            appendLine("Last crash:")
-            appendLine(guard.lastCrash ?: "none")
-        }
-
-    private fun versionName(ctx: Context): String = try {
-        ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "?"
-    } catch (_: Exception) {
-        "?"
-    }
-}
-`;
-
-const HEALTH_CHECKS_KT = `package dev.keel.launcher.core.health
-
-import android.content.ComponentName
-import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.os.PowerManager
-import android.provider.Settings
-import dev.keel.launcher.core.compat.DeviceProfile
-import dev.keel.launcher.core.compat.NavCompatStatus
-import dev.keel.launcher.core.compat.NavigationDiagnostics
-import dev.keel.launcher.core.shizuku.ShizukuBridge
-import dev.keel.launcher.core.shizuku.ShizukuCommandId
-import dev.keel.launcher.core.shizuku.ShizukuStatus
-
-enum class Status { OK, WARN, INFO }
-
-data class Check(
-    val title: String,
-    val status: Status,
-    val detail: String,
-    val fixIntents: List<Intent> = emptyList(),
-    val shizukuCommand: ShizukuCommandId? = null,
-)
-
-/** Reads device state and offers honest Shizuku fixes plus manual Intent fallbacks. */
-object HealthChecks {
-    fun run(ctx: Context, profile: DeviceProfile): List<Check> = buildList {
-        add(defaultHome(ctx))
-        add(navigation(ctx, profile))
-        add(shizukuCheck())
-        add(notificationsCheck(ctx))
-        add(battery(ctx, profile))
-        add(animations(ctx))
-        if (profile.xiaomiFamily) add(xiaomiBackground(ctx))
-    }
-
-    fun startFirstWorking(ctx: Context, intents: List<Intent>): Boolean {
-        for (intent in intents) {
-            try {
-                ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                return true
-            } catch (_: Exception) {
-                // try next fallback
-            }
-        }
-        return false
-    }
-
-    private fun appDetails(ctx: Context) = Intent(
-        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-        Uri.parse("package:\${ctx.packageName}"),
-    )
-
-    private fun defaultHome(ctx: Context): Check {
-        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-        val current = ctx.packageManager
-            .resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
-        val ok = current == ctx.packageName
-        val shown = if (current == null || current == "android") "none chosen" else current
-        return Check(
-            title = "Default home app",
-            status = if (ok) Status.OK else Status.WARN,
-            detail = if (ok) "Keel is your default home app." else "Current: $shown. Set Keel as default.",
-            fixIntents = listOf(
-                Intent(Settings.ACTION_HOME_SETTINGS),
-                Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS),
-            ),
-            shizukuCommand = ShizukuCommandId.SET_HOME_ROLE,
-        )
-    }
-
-    private fun navigation(ctx: Context, profile: DeviceProfile): Check {
-        val diag = NavigationDiagnostics.inspect(ctx, profile)
-        val status = when (diag.status) {
-            NavCompatStatus.SUPPORTED, NavCompatStatus.BUTTON_MODE -> Status.OK
-            NavCompatStatus.OEM_RESTRICTED -> Status.WARN
-            NavCompatStatus.LIMITED, NavCompatStatus.UNKNOWN -> Status.INFO
-        }
-        return Check(
-            title = "System navigation (\${diag.statusLabel})",
-            status = status,
-            detail = diag.detail,
-            fixIntents = listOf(
-                Intent(Settings.ACTION_SETTINGS),
-                Intent(Settings.ACTION_HOME_SETTINGS),
-            ),
-            shizukuCommand = if (diag.status == NavCompatStatus.OEM_RESTRICTED) {
-                ShizukuCommandId.RESTORE_THREE_BUTTON_NAV
-            } else null,
-        )
-    }
-
-    private fun shizukuCheck(): Check {
-        val st = ShizukuBridge.status()
-        val (status, detail) = when (st) {
-            ShizukuStatus.READY -> Status.OK to "Shizuku connected and authorized."
-            ShizukuStatus.NEEDS_PERMISSION -> Status.WARN to "Shizuku running — tap Grant Shizuku."
-            ShizukuStatus.NOT_RUNNING -> Status.INFO to "Optional: start Shizuku via Wireless Debugging for one-tap fixes."
-        }
-        return Check(title = "Shizuku bridge", status = status, detail = detail)
-    }
-
-    private fun notificationsCheck(ctx: Context): Check {
-        val listeners = Settings.Secure.getString(ctx.contentResolver, "enabled_notification_listeners").orEmpty()
-        val ok = listeners.contains(ctx.packageName)
-        return Check(
-            title = "Notification badges",
-            status = if (ok) Status.OK else Status.INFO,
-            detail = if (ok) "BadgeListenerService authorized." else "Grant Notification access to show unread dots.",
-            fixIntents = listOf(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), appDetails(ctx)),
-            shizukuCommand = ShizukuCommandId.ENABLE_NOTIFICATION_BADGES,
-        )
-    }
-
-    private fun battery(ctx: Context, profile: DeviceProfile): Check {
-        val pm = ctx.getSystemService(PowerManager::class.java)
-        val ok = pm?.isIgnoringBatteryOptimizations(ctx.packageName) == true
-        val fixes = mutableListOf<Intent>()
-        if (profile.xiaomiFamily) {
-            fixes += Intent().setComponent(
-                ComponentName("com.miui.powerkeeper", "com.miui.powerkeeper.ui.HiddenAppsConfigActivity"),
-            ).putExtra("package_name", ctx.packageName).putExtra("package_label", "Keel")
-        }
-        fixes += Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-        fixes += appDetails(ctx)
-        val extra = if (profile.xiaomiFamily) " On Xiaomi also set Battery saver to No restrictions." else ""
-        return Check(
-            title = "Battery restrictions",
-            status = if (ok) Status.OK else Status.WARN,
-            detail = (if (ok) "Keel is not battery-restricted." else "Android may kill Keel in the background.") + extra,
-            fixIntents = fixes,
-            shizukuCommand = ShizukuCommandId.EXEMPT_DOZE,
-        )
-    }
-
-    private fun animations(ctx: Context): Check {
-        val cr = ctx.contentResolver
-        val off = listOf(
-            Settings.Global.WINDOW_ANIMATION_SCALE,
-            Settings.Global.TRANSITION_ANIMATION_SCALE,
-            Settings.Global.ANIMATOR_DURATION_SCALE,
-        ).map { Settings.Global.getFloat(cr, it, 1f) }.any { it == 0f }
-        return Check(
-            title = "Animation scale",
-            status = if (off) Status.WARN else Status.OK,
-            detail = if (off) "Animations are 0x. Use 0.5x to prevent Recents bugs." else "Animation scales are healthy.",
-            fixIntents = listOf(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)),
-            shizukuCommand = ShizukuCommandId.SET_ANIMATION_HALF,
-        )
-    }
-
-    private fun xiaomiBackground(ctx: Context): Check = Check(
-        title = "Xiaomi background permissions",
-        status = Status.INFO,
-        detail = "Enable Autostart and Display pop-up windows while running in the background.",
-        fixIntents = listOf(
-            Intent().setComponent(
-                ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
-            ),
-            appDetails(ctx),
-        ),
-        shizukuCommand = ShizukuCommandId.HYPEROS_AUTOSTART_OPS,
-    )
-}
-`;
-
-const HEALTH_ACTIVITY_KT = `package dev.keel.launcher.health
-
-import android.app.Activity
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Intent
-import android.os.Bundle
-import android.view.View
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.TextView
-import android.widget.Toast
-import androidx.core.content.ContextCompat
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import dev.keel.launcher.KeelApp
-import dev.keel.launcher.R
-import dev.keel.launcher.core.compat.DeviceProfile
-import dev.keel.launcher.core.compat.OemFixCatalog
-import dev.keel.launcher.core.health.Check
-import dev.keel.launcher.core.health.DebugReport
-import dev.keel.launcher.core.health.HealthChecks
-import dev.keel.launcher.core.health.Status
-import dev.keel.launcher.core.shizuku.ShizukuBridge
-import dev.keel.launcher.core.shizuku.ShizukuStatus
-import dev.keel.launcher.home.HomeActivity
-import dev.keel.launcher.settings.KeelSettingsActivity
-
-/** Styled health, setup, navigation diagnostic & quick-action hub. */
-class HealthActivity : Activity() {
-    private val profile by lazy { DeviceProfile.detect() }
-    private val guard get() = (application as KeelApp).crashGuard
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        setContentView(R.layout.activity_health)
-
-        val content = findViewById<View>(R.id.healthContent)
-        val basePad = (20 * resources.displayMetrics.density).toInt()
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.healthRoot)) { _, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            content.setPadding(
-                basePad + bars.left,
-                basePad + bars.top,
-                basePad + bars.right,
-                basePad * 2 + bars.bottom,
-            )
-            insets
-        }
-
-        findViewById<Button>(R.id.setDefault).setOnClickListener {
-            when (ShizukuBridge.status()) {
-                ShizukuStatus.READY -> applyAllShizukuFixes()
-                ShizukuStatus.NEEDS_PERMISSION -> ShizukuBridge.requestPermission()
-                ShizukuStatus.NOT_RUNNING ->
-                    HealthChecks.startFirstWorking(this, HealthChecks.run(this, profile).first().fixIntents)
-            }
-        }
-        findViewById<Button>(R.id.openHome).setOnClickListener {
-            startActivity(Intent(this, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
-        }
-        findViewById<Button>(R.id.openSettings).setOnClickListener {
-            startActivity(Intent(this, KeelSettingsActivity::class.java))
-        }
-        findViewById<Button>(R.id.openTroubleshoot).setOnClickListener {
-            startActivity(Intent(this, TroubleshootActivity::class.java))
-        }
-        findViewById<Button>(R.id.copyReport).setOnClickListener {
-            val report = DebugReport.build(this, profile, HealthChecks.run(this, profile), guard)
-            getSystemService(ClipboardManager::class.java)
-                ?.setPrimaryClip(ClipData.newPlainText("Keel report", report))
-            Toast.makeText(this, "Copied debug report.", Toast.LENGTH_SHORT).show()
-        }
-        findViewById<Button>(R.id.exitSafe).setOnClickListener {
-            guard.exitSafeMode()
-            render()
-        }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        render()
-    }
-
-    private fun applyAllShizukuFixes() {
-        var applied = 0
-        OemFixCatalog.forFamily(profile.family).forEach { rule ->
-            if (ShizukuBridge.run(rule.commandId, packageName).ok) applied += 1
-        }
-        Toast.makeText(this, "Applied $applied Shizuku fixes.", Toast.LENGTH_SHORT).show()
-        render()
-    }
-
-    private fun render() {
-        findViewById<TextView>(R.id.deviceInfo).text = profile.summary()
-        val safe = guard.isSafeMode
-        val safeInfo = findViewById<TextView>(R.id.safeInfo)
-        safeInfo.visibility = if (safe) View.VISIBLE else View.GONE
-        safeInfo.text = if (safe) "Safe mode is ON.\\n\${guard.lastCrash ?: ""}" else ""
-        findViewById<Button>(R.id.exitSafe).visibility = if (safe) View.VISIBLE else View.GONE
-
-        findViewById<Button>(R.id.setDefault).text = when (ShizukuBridge.status()) {
-            ShizukuStatus.READY -> getString(R.string.btn_apply_shizuku)
-            ShizukuStatus.NEEDS_PERMISSION -> getString(R.string.btn_grant_shizuku)
-            ShizukuStatus.NOT_RUNNING -> getString(R.string.btn_set_default)
-        }
-
-        val list = findViewById<LinearLayout>(R.id.list)
-        list.removeAllViews()
-        HealthChecks.run(this, profile).forEach { list.addView(row(list, it)) }
-    }
-
-    private fun row(parent: LinearLayout, check: Check): View {
-        val view = layoutInflater.inflate(R.layout.item_check, parent, false)
-        val badgeView = view.findViewById<TextView>(R.id.checkStatus)
-        val (label, colorRes) = when (check.status) {
-            Status.OK -> "OK" to R.color.keel_green
-            Status.WARN -> "Action needed" to R.color.keel_amber
-            Status.INFO -> "Info" to R.color.keel_text_dim
-        }
-        badgeView.text = label
-        badgeView.setTextColor(ContextCompat.getColor(this, colorRes))
-        view.findViewById<TextView>(R.id.checkTitle).text = check.title
-        view.findViewById<TextView>(R.id.checkDetail).text = check.detail
-        val fix = view.findViewById<Button>(R.id.checkFix)
-        if (check.status != Status.OK && (check.fixIntents.isNotEmpty() || check.shizukuCommand != null)) {
-            fix.visibility = View.VISIBLE
-            fix.setOnClickListener {
-                val cmd = check.shizukuCommand
-                if (cmd != null && ShizukuBridge.status() == ShizukuStatus.READY) {
-                    val res = ShizukuBridge.run(cmd, packageName)
-                    Toast.makeText(this, res.output, Toast.LENGTH_SHORT).show()
-                    render()
-                } else if (!HealthChecks.startFirstWorking(this, check.fixIntents)) {
-                    Toast.makeText(this, "Open this setting manually", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-        return view
-    }
-}
-`;
-
-const APP_ENTRY_KT = `package dev.keel.launcher.home
-
-import android.content.ComponentName
-import android.graphics.drawable.Drawable
-
-data class AppEntry(
-    val label: String,
-    val pkg: String,
-    val component: ComponentName,
-    val icon: Drawable,
-)
-`;
-
-const APP_ADAPTER_KT = `package dev.keel.launcher.home
-
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
-import android.widget.ImageView
-import android.widget.TextView
-import androidx.recyclerview.widget.DiffUtil
-import androidx.recyclerview.widget.RecyclerView
-import dev.keel.launcher.R
-import dev.keel.launcher.core.healer.IconShape
-import dev.keel.launcher.core.notifications.BadgeListenerService
-import dev.keel.launcher.ui.IconShapeMask
-
-class AppAdapter(
-    private val onClick: (AppEntry) -> Unit,
-    private val onLongClick: (View, AppEntry) -> Unit,
-) : RecyclerView.Adapter<AppAdapter.VH>() {
-
-    private var items: List<AppEntry> = emptyList()
-    private var iconShape: IconShape = IconShape.SQUIRCLE
-    private var showLabels: Boolean = true
-    private var showBadges: Boolean = true
-    private var customLabels: Map<String, String> = emptyMap()
-
-    fun updateStyle(
-        shape: IconShape,
-        labels: Boolean,
-        badges: Boolean,
-        renames: Map<String, String>,
-    ) {
-        val changed = shape != iconShape || labels != showLabels || badges != showBadges || renames != customLabels
-        iconShape = shape
-        showLabels = labels
-        showBadges = badges
-        customLabels = renames
-        if (changed && items.isNotEmpty()) notifyItemRangeChanged(0, items.size)
-    }
-
-    fun submit(list: List<AppEntry>) {
-        val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
-            override fun getOldListSize(): Int = items.size
-            override fun getNewListSize(): Int = list.size
-            override fun areItemsTheSame(o: Int, n: Int): Boolean =
-                items[o].component == list[n].component
-            override fun areContentsTheSame(o: Int, n: Int): Boolean =
-                items[o].label == list[n].label && items[o].pkg == list[n].pkg
-        })
-        items = list
-        diff.dispatchUpdatesTo(this)
-    }
-
-    class VH(view: View) : RecyclerView.ViewHolder(view) {
-        val icon: ImageView = view.findViewById(R.id.icon)
-        val badge: TextView = view.findViewById(R.id.badge)
-        val label: TextView = view.findViewById(R.id.label)
-    }
-
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH =
-        VH(LayoutInflater.from(parent.context).inflate(R.layout.item_app, parent, false))
-
-    override fun getItemCount(): Int = items.size
-
-    override fun onBindViewHolder(holder: VH, position: Int) {
-        val app = items[position]
-        holder.icon.setImageDrawable(app.icon)
-        IconShapeMask.apply(holder.icon, iconShape)
-        holder.label.visibility = if (showLabels) View.VISIBLE else View.GONE
-        holder.label.text = customLabels[app.pkg]?.takeIf { it.isNotBlank() } ?: app.label
-        val unread = if (showBadges) BadgeListenerService.unreadCount(app.pkg) else 0
-        holder.badge.visibility = if (unread > 0) View.VISIBLE else View.GONE
-        holder.badge.text = if (unread > 9) "9+" else unread.toString()
-        holder.itemView.setOnClickListener { onClick(app) }
-        holder.itemView.setOnLongClickListener {
-            onLongClick(it, app)
-            true
-        }
-    }
-}
-`;
-
-const APP_REPO_KT = `package dev.keel.launcher.home
-
-import android.content.ComponentName
-import android.content.Context
-import android.content.Intent
-import android.os.Handler
-import android.os.Looper
-import java.util.concurrent.Executors
-
-/** Loads launchable apps off the main thread. A bad app never breaks the whole list. */
-class AppRepository(private val context: Context) {
-    private val io = Executors.newSingleThreadExecutor()
-    private val main = Handler(Looper.getMainLooper())
-
-    fun refresh(onDone: (List<AppEntry>) -> Unit) {
-        if (io.isShutdown) return
-        io.execute {
-            val list = try {
-                load()
-            } catch (_: Exception) {
-                emptyList()
-            }
-            main.post { onDone(list) }
-        }
-    }
-
-    fun close() {
-        io.shutdownNow()
-    }
-
-    private fun load(): List<AppEntry> {
-        val pm = context.packageManager
-        val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        return pm.queryIntentActivities(query, 0)
-            .mapNotNull { info ->
-                val ai = info.activityInfo ?: return@mapNotNull null
-                if (ai.packageName == context.packageName) return@mapNotNull null
-                try {
-                    val label = info.loadLabel(pm)?.toString()?.takeIf { it.isNotBlank() } ?: ai.packageName
-                    AppEntry(
-                        label = label,
-                        pkg = ai.packageName,
-                        component = ComponentName(ai.packageName, ai.name),
-                        icon = info.loadIcon(pm),
-                    )
-                } catch (_: Exception) {
-                    null
-                }
-            }
-            .distinctBy { it.component }
-            .sortedBy { it.label.lowercase() }
-    }
-}
-`;
-
-const HOME_MENUS_KT = `package dev.keel.launcher.home
-
-import android.app.Activity
-import android.content.Intent
-import android.view.View
-import android.widget.PopupMenu
-import android.widget.Toast
-import dev.keel.launcher.core.shizuku.ShizukuBridge
-import dev.keel.launcher.core.shizuku.ShizukuCommandId
-import dev.keel.launcher.core.shizuku.ShizukuStatus
-import dev.keel.launcher.health.HealthActivity
-import dev.keel.launcher.health.TroubleshootActivity
-import dev.keel.launcher.settings.KeelSettingsActivity
-
-/** Long-press menus kept out of HomeActivity so each file stays concise. */
-object HomeMenus {
-    private const val SETTINGS = 1
-    private const val HIDDEN = 2
-    private const val TROUBLESHOOT = 3
-    private const val HEALTH = 4
-    private const val WALLPAPER = 5
-    private const val LOCK = 6
-
-    fun homeMenu(activity: Activity, anchor: View, hiddenCount: Int, onOpenHidden: () -> Unit) {
-        val menu = PopupMenu(activity, anchor)
-        menu.menu.add(0, SETTINGS, 0, "Keel settings")
-        menu.menu.add(0, HIDDEN, 1, if (hiddenCount > 0) "Hidden apps ($hiddenCount)" else "Hidden apps")
-        menu.menu.add(0, TROUBLESHOOT, 2, "OEM troubleshooting")
-        menu.menu.add(0, HEALTH, 3, "Keel health & help")
-        menu.menu.add(0, WALLPAPER, 4, "Change wallpaper")
-        if (ShizukuBridge.status() == ShizukuStatus.READY) {
-            menu.menu.add(0, LOCK, 5, "Lock screen (biometric safe)")
-        }
-        menu.setOnMenuItemClickListener {
-            when (it.itemId) {
-                SETTINGS -> startSafely(activity, Intent(activity, KeelSettingsActivity::class.java))
-                HIDDEN -> onOpenHidden()
-                TROUBLESHOOT -> startSafely(activity, Intent(activity, TroubleshootActivity::class.java))
-                HEALTH -> startSafely(activity, Intent(activity, HealthActivity::class.java))
-                WALLPAPER -> startSafely(activity, Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Wallpaper"))
-                LOCK -> ShizukuBridge.run(ShizukuCommandId.LOCK_SCREEN_SLEEP, activity.packageName)
-            }
-            true
-        }
-        menu.show()
-    }
-
-    private fun startSafely(activity: Activity, intent: Intent) {
-        try {
-            activity.startActivity(intent)
-        } catch (_: Exception) {
-            Toast.makeText(activity, "Not available on this phone", Toast.LENGTH_SHORT).show()
-        }
-    }
-}
-`;
-
-const HOME_DRAWER_CONTROLLER_KT = `package dev.keel.launcher.home
-
-import android.app.Activity
-import android.app.AlertDialog
-import android.content.Intent
-import android.text.Editable
-import android.text.TextWatcher
-import android.view.View
-import android.view.inputmethod.InputMethodManager
-import android.widget.Button
-import android.widget.EditText
-import android.widget.TextView
-import android.widget.Toast
-import androidx.core.content.ContextCompat
-import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.RecyclerView
-import dev.keel.launcher.R
-import dev.keel.launcher.core.healer.IconShape
-import dev.keel.launcher.core.healer.KeelConfig
-import dev.keel.launcher.core.search.QuickSearchEngine
-import dev.keel.launcher.settings.KeelSettingsActivity
-
-/** Encapsulates the solid non-bleed app drawer, search, calc card, sort toggle, and hidden apps. */
-class HomeDrawerController(
-    private val activity: Activity,
-    private val drawer: View,
-    private val search: EditText,
-    private val clearSearch: Button,
-    private val sortToggle: Button,
-    private val hiddenBtn: Button,
-    private val calcCard: TextView,
-    private val grid: RecyclerView,
-    private val adapter: AppAdapter,
-    private val onLaunch: (AppEntry) -> Unit,
-    private val onSaveConfig: (KeelConfig) -> Unit,
-) {
-    private var allApps: List<AppEntry> = emptyList()
-    private var shown: List<AppEntry> = emptyList()
-    private var config = KeelConfig()
-
-    val isOpen: Boolean get() = drawer.visibility == View.VISIBLE
-
-    fun bind() {
-        grid.layoutManager = GridLayoutManager(activity, 4)
-        grid.adapter = adapter
-        drawer.findViewById<View>(R.id.btnDrawerSettings).setOnClickListener {
-            activity.startActivity(Intent(activity, KeelSettingsActivity::class.java))
-        }
-        clearSearch.setOnClickListener { search.setText("") }
-        sortToggle.setOnClickListener {
-            val nextSort = if (config.drawerSort == "ALPHA") "RECENT" else "ALPHA"
-            onSaveConfig(config.copy(drawerSort = nextSort))
-        }
-        hiddenBtn.setOnClickListener { showHiddenAppsDialog() }
-        search.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: Editable?) = applyFilter()
-        })
-        search.setOnEditorActionListener { _, _, _ ->
-            shown.firstOrNull()?.let(onLaunch)
-            true
-        }
-    }
-
-    fun updateState(nextConfig: KeelConfig, apps: List<AppEntry> = allApps) {
-        config = nextConfig
-        allApps = apps
-        val shape = IconShape.entries.firstOrNull { it.name == config.iconShape } ?: IconShape.SQUIRCLE
-        (grid.layoutManager as? GridLayoutManager)?.spanCount = config.gridCols.coerceIn(4, 5)
-        adapter.updateStyle(shape, config.showLabels, config.showBadges, config.customLabels)
-        val drawerColor = when (config.themeMode) {
-            "AMOLED" -> R.color.keel_drawer_amoled
-            "FROSTED" -> R.color.keel_drawer_frosted
-            else -> R.color.keel_drawer
-        }
-        drawer.setBackgroundColor(ContextCompat.getColor(activity, drawerColor))
-        sortToggle.text = if (config.drawerSort == "ALPHA") "Sort: A-Z" else "Sort: Recent"
-        hiddenBtn.text = if (config.hiddenPkgs.isEmpty()) "Hidden" else "Hidden (\${config.hiddenPkgs.size})"
-        applyFilter()
-    }
-
-    fun open(focusSearch: Boolean = false) {
-        drawer.animate().cancel()
-        grid.scrollToPosition(0)
-        drawer.visibility = View.VISIBLE
-        drawer.alpha = 0f
-        drawer.translationY = 40f * activity.resources.displayMetrics.density
-        drawer.animate().alpha(1f).translationY(0f).setDuration(150).start()
-        if (focusSearch) {
-            search.requestFocus()
-            activity.getSystemService(InputMethodManager::class.java)?.showSoftInput(search, 0)
-        }
-    }
-
-    fun close() {
-        if (!isOpen) return
-        activity.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(search.windowToken, 0)
-        search.setText("")
-        drawer.animate().cancel()
-        drawer.animate().alpha(0f).translationY(40f * activity.resources.displayMetrics.density).setDuration(110)
-            .withEndAction { drawer.visibility = View.GONE }
-            .start()
-    }
-
-    fun showHiddenAppsDialog() {
-        val hiddenEntries = allApps.filter { it.pkg in config.hiddenPkgs }
-        if (hiddenEntries.isEmpty()) {
-            Toast.makeText(activity, "No hidden apps", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val names = hiddenEntries.map { config.customLabels[it.pkg] ?: it.label }.toTypedArray()
-        AlertDialog.Builder(activity)
-            .setTitle("Hidden apps (tap to unhide)")
-            .setItems(names) { _, i ->
-                onSaveConfig(config.copy(hiddenPkgs = config.hiddenPkgs - hiddenEntries[i].pkg))
-            }
-            .setPositiveButton("Done", null)
-            .show()
-    }
-
-    private fun applyFilter() {
-        val raw = search.text.toString().trim()
-        val q = raw.lowercase()
-        clearSearch.visibility = if (raw.isEmpty()) View.GONE else View.VISIBLE
-        val calc = QuickSearchEngine.evaluateMath(raw)
-        calcCard.visibility = if (calc != null) View.VISIBLE else View.GONE
-        if (calc != null) calcCard.text = "$raw = $calc"
-
-        val base = allApps.filter { it.pkg !in config.hiddenPkgs }
-        val sorted = if (config.drawerSort == "RECENT") base.reversed() else base
-        shown = if (q.isEmpty()) sorted else sorted.filter {
-            val label = (config.customLabels[it.pkg] ?: it.label).lowercase()
-            label.contains(q) || it.pkg.lowercase().contains(q)
-        }
-        adapter.submit(shown)
-    }
-}
-`;
-
-const HOME_ACTIVITY_KT = `package dev.keel.launcher.home
-
-import android.app.Activity
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.os.Build
-import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
-import android.view.GestureDetector
-import android.view.MotionEvent
-import android.view.View
-import android.window.OnBackInvokedCallback
-import android.window.OnBackInvokedDispatcher
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.TextView
-import android.widget.Toast
-import androidx.core.content.ContextCompat
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.RecyclerView
-import dev.keel.launcher.KeelApp
-import dev.keel.launcher.R
-import dev.keel.launcher.core.healer.ConfigStore
-import dev.keel.launcher.core.healer.CrashGuard
-import dev.keel.launcher.core.healer.IconShape
-import dev.keel.launcher.core.healer.KeelConfig
-import dev.keel.launcher.core.shizuku.ShizukuBridge
-import dev.keel.launcher.core.shizuku.ShizukuCommandId
-import dev.keel.launcher.core.shizuku.ShizukuStatus
-import dev.keel.launcher.health.HealthActivity
-import dev.keel.launcher.settings.KeelSettingsActivity
-import dev.keel.launcher.ui.AtAGlanceView
-import dev.keel.launcher.ui.IconShapeMask
-import kotlin.math.abs
-
-class HomeActivity : Activity() {
-    private lateinit var guard: CrashGuard
-    private lateinit var store: ConfigStore
-    private lateinit var repo: AppRepository
-    private lateinit var drawerCtrl: HomeDrawerController
-    private lateinit var homeAdapter: AppAdapter
-    private lateinit var root: View
-    private lateinit var glance: AtAGlanceView
-    private lateinit var dock: LinearLayout
-    private lateinit var homeGrid: RecyclerView
-    private lateinit var qsbAbove: View
-    private lateinit var qsbBelow: View
-    private lateinit var safeBanner: TextView
-    private lateinit var detector: GestureDetector
-    private var backCallback: OnBackInvokedCallback? = null
-
-    private val handler = Handler(Looper.getMainLooper())
-    private val markStable = Runnable { guard.markStable() }
-    private var allApps: List<AppEntry> = emptyList()
-    private var config = KeelConfig()
-
-    private val packageReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) = reload()
-    }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        setContentView(R.layout.activity_home)
-
-        guard = (application as KeelApp).crashGuard
-        store = ConfigStore(this)
-        repo = AppRepository(this)
-        root = findViewById(R.id.root)
-        glance = findViewById(R.id.atAGlance)
-        dock = findViewById(R.id.dock)
-        homeGrid = findViewById(R.id.homeGrid)
-        qsbAbove = findViewById(R.id.qsbAbove)
-        qsbBelow = findViewById(R.id.qsbBelow)
-        safeBanner = findViewById(R.id.safeBanner)
-
-        setupInsets()
-        val openCustomize: (AppEntry) -> Unit = { app ->
-            AppCustomizeDialog.show(this, app, config) { next -> saveConfig(next) }
-        }
-        val drawerAdapter = AppAdapter(onClick = { launch(it) }, onLongClick = { _, app -> openCustomize(app) })
-        homeAdapter = AppAdapter(onClick = { launch(it) }, onLongClick = { _, app -> openCustomize(app) })
-        homeGrid.layoutManager = GridLayoutManager(this, 4)
-        homeGrid.adapter = homeAdapter
-
-        drawerCtrl = HomeDrawerController(
-            activity = this,
-            drawer = findViewById(R.id.drawer),
-            search = findViewById(R.id.search),
-            clearSearch = findViewById(R.id.clearSearch),
-            sortToggle = findViewById(R.id.btnSort),
-            hiddenBtn = findViewById(R.id.btnHidden),
-            calcCard = findViewById(R.id.calcResult),
-            grid = findViewById(R.id.appGrid),
-            adapter = drawerAdapter,
-            onLaunch = ::launch,
-            onSaveConfig = ::saveConfig,
-        ).also { it.bind() }
-
-        qsbAbove.setOnClickListener { drawerCtrl.open(focusSearch = true) }
-        qsbBelow.setOnClickListener { drawerCtrl.open(focusSearch = true) }
-        findViewById<View>(R.id.btnOpenDrawer).setOnClickListener { drawerCtrl.open() }
-        findViewById<View>(R.id.btnQuickSettings).setOnClickListener {
-            startActivity(Intent(this, KeelSettingsActivity::class.java))
-        }
-        findViewById<View>(R.id.btnQuickHealth).setOnClickListener {
-            startActivity(Intent(this, HealthActivity::class.java))
-        }
-        safeBanner.setOnClickListener { guard.exitSafeMode(); recreate() }
-        setupGestures()
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            backCallback = OnBackInvokedCallback {
-                if (drawerCtrl.isOpen) drawerCtrl.close()
-            }.also { onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, it) }
-        }
-    }
-
-    private fun setupInsets() {
-        val homeContent = findViewById<View>(R.id.homeContent)
-        val drawerContent = findViewById<View>(R.id.drawerContent)
-        val padH = dpInt(16)
-        val padDrawer = dpInt(12)
-        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            val bottom = maxOf(bars.bottom, ime.bottom)
-            homeContent.setPadding(padH + bars.left, bars.top + dpInt(8), padH + bars.right, bars.bottom + dpInt(12))
-            drawerContent.setPadding(padDrawer + bars.left, bars.top + dpInt(8), padDrawer + bars.right, bottom + dpInt(16))
-            safeBanner.setPadding(dpInt(12), bars.top + dpInt(8), dpInt(12), dpInt(10))
-            insets
-        }
-    }
-
-    private fun setupGestures() {
-        detector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
-            override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
-                if (abs(vy) <= abs(vx)) return false
-                if (vy < -FLING_SPEED) { drawerCtrl.open(); return true }
-                if (vy > FLING_SPEED && config.swipeDownNotifications) {
-                    if (ShizukuBridge.status() == ShizukuStatus.READY) {
-                        ShizukuBridge.run(ShizukuCommandId.EXPAND_NOTIFICATIONS, packageName)
-                    } else {
-                        drawerCtrl.open()
-                    }
-                    return true
-                }
-                return false
-            }
-
-            override fun onDoubleTap(e: MotionEvent): Boolean {
-                if (config.doubleTapLock && ShizukuBridge.status() == ShizukuStatus.READY) {
-                    ShizukuBridge.run(ShizukuCommandId.LOCK_SCREEN_SLEEP, packageName)
-                    return true
-                }
-                return false
-            }
-        })
-        detector.setIsLongpressEnabled(false)
-        root.isLongClickable = true
-        root.setOnLongClickListener {
-            HomeMenus.homeMenu(this, it, config.hiddenPkgs.size) { drawerCtrl.showHiddenAppsDialog() }
-            true
-        }
-    }
-
-    override fun onStart() {
-        super.onStart()
-        val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_PACKAGE_ADDED)
-            addAction(Intent.ACTION_PACKAGE_REMOVED)
-            addAction(Intent.ACTION_PACKAGE_CHANGED)
-            addDataScheme("package")
-        }
-        ContextCompat.registerReceiver(this, packageReceiver, filter, ContextCompat.RECEIVER_EXPORTED)
-        val safe = guard.isSafeMode
-        safeBanner.visibility = if (safe) View.VISIBLE else View.GONE
-        config = if (safe) KeelConfig() else store.load()
-        applyVisualConfig()
-        reload()
-    }
-
-    override fun onResume() { super.onResume(); glance.refresh(); handler.postDelayed(markStable, STABLE_AFTER_MS) }
-    override fun onPause() { handler.removeCallbacks(markStable); super.onPause() }
-    override fun onStop() { try { unregisterReceiver(packageReceiver) } catch (_: IllegalArgumentException) {}; super.onStop() }
-    override fun onDestroy() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            backCallback?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
-        }
-        repo.close()
-        super.onDestroy()
-    }
-
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.action == Intent.ACTION_MAIN) drawerCtrl.close() }
-    @Suppress("DEPRECATION") override fun onBackPressed() { if (drawerCtrl.isOpen) drawerCtrl.close() }
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (!drawerCtrl.isOpen) detector.onTouchEvent(ev)
-        return super.dispatchTouchEvent(ev)
-    }
-
-    private fun saveConfig(next: KeelConfig) {
-        if (guard.isSafeMode) { Toast.makeText(this, "Exit safe mode first", Toast.LENGTH_SHORT).show(); return }
-        config = next
-        store.save(next)
-        applyVisualConfig()
-        renderHomeAndDock()
-    }
-
-    private fun applyVisualConfig() {
-        val shape = IconShape.entries.firstOrNull { it.name == config.iconShape } ?: IconShape.SQUIRCLE
-        (homeGrid.layoutManager as? GridLayoutManager)?.spanCount = config.gridCols.coerceIn(4, 5)
-        homeAdapter.updateStyle(shape, config.showLabels, config.showBadges, config.customLabels)
-        glance.visibility = if (config.showAtAGlance) View.VISIBLE else View.GONE
-        dock.setBackgroundResource(if (config.showDockBg) R.drawable.bg_dock_pill else 0)
-        qsbAbove.visibility = if (config.searchPlacement == "ABOVE_DOCK") View.VISIBLE else View.GONE
-        qsbBelow.visibility = if (config.searchPlacement == "BELOW_DOCK") View.VISIBLE else View.GONE
-        drawerCtrl.updateState(config, allApps)
-    }
-
-    private fun reload() {
-        repo.refresh { list ->
-            if (isDestroyed || isFinishing) return@refresh
-            allApps = list
-            if (config.dock.isEmpty() && list.isNotEmpty() && !guard.isSafeMode) {
-                config = config.copy(dock = list.take(4).map { it.pkg }, homePkgs = list.drop(4).take(8).map { it.pkg })
-                store.save(config)
-            }
-            drawerCtrl.updateState(config, allApps)
-            renderHomeAndDock()
-        }
-    }
-
-    private fun renderHomeAndDock() {
-        val byPkg = allApps.associateBy { it.pkg }
-        homeAdapter.submit(config.homePkgs.filter { it !in config.hiddenPkgs }.mapNotNull { byPkg[it] })
-        dock.removeAllViews()
-        val shape = IconShape.entries.firstOrNull { it.name == config.iconShape } ?: IconShape.SQUIRCLE
-        config.dock.filter { it !in config.hiddenPkgs }.mapNotNull { byPkg[it] }.forEach { app ->
-            val icon = layoutInflater.inflate(R.layout.item_dock, dock, false) as ImageView
-            icon.setImageDrawable(app.icon)
-            IconShapeMask.apply(icon, shape)
-            icon.setOnClickListener { launch(app) }
-            icon.setOnLongClickListener {
-                AppCustomizeDialog.show(this, app, config) { next -> saveConfig(next) }
-                true
-            }
-            dock.addView(icon)
-        }
-    }
-
-    private fun launch(app: AppEntry) {
-        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(app.component)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-        try { startActivity(intent) } catch (_: Exception) {
-            Toast.makeText(this, "Can't open \${app.label}", Toast.LENGTH_SHORT).show()
-            reload()
-        }
-        drawerCtrl.close()
-    }
-
-    private fun dpInt(v: Int): Int = (v * resources.displayMetrics.density).toInt()
-
-    private companion object {
-        const val FLING_SPEED = 900f
-        const val STABLE_AFTER_MS = 5_000L
-    }
-}
-`;
-
-const STRINGS_XML = `<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="app_name">Keel</string>
-    <string name="hint_swipe_up">Swipe up for all apps</string>
-    <string name="search_hint">Search apps or calculate (e.g. 24*15)</string>
-    <string name="safe_banner">Safe mode: Keel crashed repeatedly, so defaults are loaded. Tap to recover.</string>
-    <string name="health_title">Keel health &amp; help</string>
-    <string name="btn_set_default">Set Keel as home app</string>
-    <string name="btn_grant_shizuku">Grant Shizuku permission</string>
-    <string name="btn_apply_shizuku">Apply all Shizuku fixes</string>
-    <string name="btn_copy_report">Copy debug report</string>
-    <string name="troubleshoot_title">OEM troubleshooting</string>
-    <string name="home_settings_title">Home settings</string>
-    <string name="keel_settings_title">Keel settings</string>
-    <string name="btn_exit_safe">Exit safe mode</string>
-    <string name="btn_fix">Fix</string>
-    <string name="btn_open_home">Open Keel Home</string>
-</resources>
-`;
-
-const COLORS_XML = `<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <color name="keel_indigo">#1F2A5A</color>
-    <color name="keel_ink">#0B0F1A</color>
-    <color name="keel_card">#131A2C</color>
-    <color name="keel_border">#283452</color>
-    <color name="keel_amber">#FFB84D</color>
-    <color name="keel_green">#34D399</color>
-    <color name="keel_red">#F87171</color>
-    <color name="keel_drawer">#F50B0F1A</color>
-    <color name="keel_drawer_amoled">#FF000000</color>
-    <color name="keel_drawer_frosted">#EB111728</color>
-    <color name="keel_text">#FFFFFF</color>
-    <color name="keel_text_dim">#B8C4DC</color>
-    <color name="transparent">#00000000</color>
-</resources>
-`;
-
-const STYLES_XML = `<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <style name="Theme.Keel" parent="android:Theme.DeviceDefault.NoActionBar">
-        <item name="android:windowBackground">@color/keel_ink</item>
-        <item name="android:statusBarColor">@color/transparent</item>
-        <item name="android:navigationBarColor">@color/transparent</item>
-    </style>
-
-    <style name="Theme.Keel.Home" parent="android:Theme.DeviceDefault.Wallpaper.NoTitleBar">
-        <item name="android:statusBarColor">@color/transparent</item>
-        <item name="android:navigationBarColor">@color/transparent</item>
-    </style>
-</resources>
-`;
-
-const BG_HOME_SCRIM_XML = `<?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <gradient
-        android:angle="270"
-        android:centerColor="#400B0F1A"
-        android:endColor="#CC0B0F1A"
-        android:startColor="#B30B0F1A"
-        android:type="linear" />
-</shape>
-`;
-
-const BG_DOCK_PILL_XML = `<?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <solid android:color="#CC111728" />
-    <stroke android:width="1dp" android:color="#33FFFFFF" />
-    <corners android:radius="26dp" />
-</shape>
-`;
-
-const BG_SEARCH_PILL_XML = `<?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <solid android:color="#E0131A2C" />
-    <stroke android:width="1dp" android:color="#33FFFFFF" />
-    <corners android:radius="24dp" />
-</shape>
-`;
-
-const BG_CARD_XML = `<?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <solid android:color="@color/keel_card" />
-    <stroke android:width="1dp" android:color="@color/keel_border" />
-    <corners android:radius="16dp" />
-</shape>
-`;
-
-const BG_BTN_AMBER_XML = `<?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <solid android:color="@color/keel_amber" />
-    <corners android:radius="12dp" />
-</shape>
-`;
-
-const BG_BTN_OUTLINE_XML = `<?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <solid android:color="#1AFFFFFF" />
-    <stroke android:width="1dp" android:color="@color/keel_border" />
-    <corners android:radius="12dp" />
-</shape>
-`;
-
-const ACTIVITY_HOME_XML = `<?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/root"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@drawable/bg_home_scrim">
-
-    <LinearLayout
-        android:id="@+id/homeContent"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:padding="16dp">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <dev.keel.launcher.ui.AtAGlanceView
-                android:id="@+id/atAGlance"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1" />
-
-            <Button
-                android:id="@+id/btnQuickHealth"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/bg_btn_outline"
-                android:minWidth="0dp"
-                android:paddingHorizontal="12dp"
-                android:text="Health"
-                android:textAllCaps="false"
-                android:textColor="@color/keel_text"
-                android:textSize="12sp" />
-
-            <Button
-                android:id="@+id/btnQuickSettings"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:background="@drawable/bg_btn_outline"
-                android:minWidth="0dp"
-                android:paddingHorizontal="12dp"
-                android:text="Settings"
-                android:textAllCaps="false"
-                android:textColor="@color/keel_amber"
-                android:textSize="12sp" />
-        </LinearLayout>
-
-        <TextClock
-            android:id="@+id/clock"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:fontFamily="sans-serif-light"
-            android:format12Hr="h:mm"
-            android:format24Hr="HH:mm"
-            android:shadowColor="#B3000000"
-            android:shadowDy="2"
-            android:shadowRadius="8"
-            android:textColor="@color/keel_text"
-            android:textSize="54sp" />
-
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/homeGrid"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_marginTop="12dp"
-            android:layout_weight="1"
-            android:clipToPadding="false"
-            android:overScrollMode="never" />
-
-        <TextView
-            android:id="@+id/qsbAbove"
-            android:layout_width="match_parent"
-            android:layout_height="46dp"
-            android:layout_marginBottom="10dp"
-            android:background="@drawable/bg_search_pill"
-            android:gravity="center_vertical"
-            android:paddingHorizontal="18dp"
-            android:text="@string/search_hint"
-            android:textColor="@color/keel_text_dim"
-            android:textSize="14sp"
-            android:visibility="gone" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:layout_marginBottom="6dp"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/btnOpenDrawer"
-                android:layout_width="wrap_content"
-                android:layout_height="30dp"
-                android:background="@color/transparent"
-                android:minHeight="0dp"
-                android:text="@string/hint_swipe_up"
-                android:textAllCaps="false"
-                android:textColor="@color/keel_text_dim"
-                android:textSize="12sp" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/dock"
-            android:layout_width="match_parent"
-            android:layout_height="72dp"
-            android:layout_marginBottom="10dp"
-            android:background="@drawable/bg_dock_pill"
-            android:gravity="center"
-            android:orientation="horizontal"
-            android:paddingHorizontal="8dp" />
-
-        <TextView
-            android:id="@+id/qsbBelow"
-            android:layout_width="match_parent"
-            android:layout_height="46dp"
-            android:background="@drawable/bg_search_pill"
-            android:gravity="center_vertical"
-            android:paddingHorizontal="18dp"
-            android:text="@string/search_hint"
-            android:textColor="@color/keel_text_dim"
-            android:textSize="14sp" />
-    </LinearLayout>
-
-    <FrameLayout
-        android:id="@+id/drawer"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="@color/keel_drawer"
-        android:clickable="true"
-        android:focusable="true"
-        android:visibility="gone">
-
-        <LinearLayout
-            android:id="@+id/drawerContent"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:orientation="vertical"
-            android:paddingHorizontal="12dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:layout_marginTop="8dp"
-                android:background="@drawable/bg_search_pill"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingHorizontal="14dp">
-
-                <EditText
-                    android:id="@+id/search"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:background="@color/transparent"
-                    android:hint="@string/search_hint"
-                    android:imeOptions="actionGo"
-                    android:importantForAutofill="no"
-                    android:inputType="text"
-                    android:maxLines="1"
-                    android:textColor="@color/keel_text"
-                    android:textColorHint="@color/keel_text_dim"
-                    android:textSize="14sp" />
-
-                <Button
-                    android:id="@+id/clearSearch"
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:background="@color/transparent"
-                    android:minWidth="0dp"
-                    android:text="X"
-                    android:textColor="@color/keel_text_dim"
-                    android:textSize="13sp"
-                    android:visibility="gone" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <Button
-                    android:id="@+id/btnSort"
-                    android:layout_width="wrap_content"
-                    android:layout_height="34dp"
-                    android:layout_marginEnd="6dp"
-                    android:background="@drawable/bg_btn_outline"
-                    android:minWidth="0dp"
-                    android:paddingHorizontal="12dp"
-                    android:text="Sort: A-Z"
-                    android:textAllCaps="false"
-                    android:textColor="@color/keel_text"
-                    android:textSize="12sp" />
-
-                <Button
-                    android:id="@+id/btnHidden"
-                    android:layout_width="wrap_content"
-                    android:layout_height="34dp"
-                    android:layout_marginEnd="6dp"
-                    android:background="@drawable/bg_btn_outline"
-                    android:minWidth="0dp"
-                    android:paddingHorizontal="12dp"
-                    android:text="Hidden"
-                    android:textAllCaps="false"
-                    android:textColor="@color/keel_text"
-                    android:textSize="12sp" />
-
-                <View
-                    android:layout_width="0dp"
-                    android:layout_height="1dp"
-                    android:layout_weight="1" />
-
-                <Button
-                    android:id="@+id/btnDrawerSettings"
-                    android:layout_width="wrap_content"
-                    android:layout_height="34dp"
-                    android:background="@drawable/bg_btn_outline"
-                    android:minWidth="0dp"
-                    android:paddingHorizontal="12dp"
-                    android:text="Settings"
-                    android:textAllCaps="false"
-                    android:textColor="@color/keel_amber"
-                    android:textSize="12sp" />
-            </LinearLayout>
-
-            <TextView
-                android:id="@+id/calcResult"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/bg_card"
-                android:padding="12dp"
-                android:textColor="@color/keel_amber"
-                android:textSize="16sp"
-                android:textStyle="bold"
-                android:visibility="gone" />
-
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/appGrid"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_marginTop="8dp"
-                android:layout_weight="1"
-                android:clipToPadding="false"
-                android:paddingBottom="28dp" />
-        </LinearLayout>
-    </FrameLayout>
-
-    <TextView
-        android:id="@+id/safeBanner"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top"
-        android:background="@color/keel_amber"
-        android:padding="12dp"
-        android:text="@string/safe_banner"
-        android:textColor="@color/keel_ink"
-        android:textSize="13sp"
-        android:visibility="gone" />
-</FrameLayout>
-`;
-
-const ACTIVITY_HEALTH_XML = `<?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/healthRoot"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@color/keel_ink"
-    android:clipToPadding="false"
-    android:fillViewport="true">
-
-    <LinearLayout
-        android:id="@+id/healthContent"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="20dp">
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/health_title"
-            android:textColor="@color/keel_amber"
-            android:textSize="26sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/deviceInfo"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:background="@drawable/bg_card"
-            android:lineSpacingExtra="3dp"
-            android:padding="14dp"
-            android:textColor="@color/keel_text_dim"
-            android:textSize="13sp" />
-
-        <TextView
-            android:id="@+id/safeInfo"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:background="@drawable/bg_card"
-            android:padding="12dp"
-            android:textColor="@color/keel_amber"
-            android:textSize="13sp"
-            android:visibility="gone" />
-
-        <Button
-            android:id="@+id/exitSafe"
-            android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:layout_marginTop="8dp"
-            android:background="@drawable/bg_btn_amber"
-            android:paddingHorizontal="16dp"
-            android:text="@string/btn_exit_safe"
-            android:textAllCaps="false"
-            android:textColor="@color/keel_ink"
-            android:textStyle="bold"
-            android:visibility="gone" />
-
-        <LinearLayout
-            android:id="@+id/list"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:orientation="vertical" />
-
-        <Button
-            android:id="@+id/setDefault"
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:layout_marginTop="16dp"
-            android:background="@drawable/bg_btn_amber"
-            android:text="@string/btn_set_default"
-            android:textAllCaps="false"
-            android:textColor="@color/keel_ink"
-            android:textSize="14sp"
-            android:textStyle="bold" />
-
-        <Button
-            android:id="@+id/openHome"
-            android:layout_width="match_parent"
-            android:layout_height="46dp"
-            android:layout_marginTop="10dp"
-            android:background="@drawable/bg_btn_outline"
-            android:text="@string/btn_open_home"
-            android:textAllCaps="false"
-            android:textColor="@color/keel_text"
-            android:textSize="14sp" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/openSettings"
-                android:layout_width="0dp"
-                android:layout_height="44dp"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_btn_outline"
-                android:text="Settings"
-                android:textAllCaps="false"
-                android:textColor="@color/keel_text"
-                android:textSize="13sp" />
-
-            <Button
-                android:id="@+id/openTroubleshoot"
-                android:layout_width="0dp"
-                android:layout_height="44dp"
-                android:layout_marginStart="6dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_btn_outline"
-                android:text="Troubleshoot"
-                android:textAllCaps="false"
-                android:textColor="@color/keel_text"
-                android:textSize="13sp" />
-        </LinearLayout>
-
-        <Button
-            android:id="@+id/copyReport"
-            android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:layout_marginTop="10dp"
-            android:background="@drawable/bg_btn_outline"
-            android:text="@string/btn_copy_report"
-            android:textAllCaps="false"
-            android:textColor="@color/keel_text_dim"
-            android:textSize="13sp" />
-    </LinearLayout>
-</ScrollView>
-`;
-
-const ITEM_APP_XML = `<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:background="?android:attr/selectableItemBackground"
-    android:gravity="center_horizontal"
-    android:orientation="vertical"
-    android:paddingVertical="10dp"
-    android:paddingHorizontal="4dp">
-
-    <FrameLayout
-        android:layout_width="56dp"
-        android:layout_height="56dp">
-
-        <ImageView
-            android:id="@+id/icon"
-            android:layout_width="52dp"
-            android:layout_height="52dp"
-            android:layout_gravity="center"
-            android:importantForAccessibility="no" />
-
-        <TextView
-            android:id="@+id/badge"
-            android:layout_width="wrap_content"
-            android:layout_height="18dp"
-            android:layout_gravity="top|end"
-            android:background="@drawable/bg_btn_amber"
-            android:gravity="center"
-            android:minWidth="18dp"
-            android:paddingHorizontal="4dp"
-            android:textColor="@color/keel_ink"
-            android:textSize="10sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
-    </FrameLayout>
-
-    <TextView
-        android:id="@+id/label"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:ellipsize="end"
-        android:gravity="center"
-        android:maxLines="1"
-        android:shadowColor="#99000000"
-        android:shadowDy="1"
-        android:shadowRadius="4"
-        android:textColor="@color/keel_text"
-        android:textSize="12sp" />
-</LinearLayout>
-`;
-
-const ITEM_CHECK_XML = `<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:layout_marginBottom="10dp"
-    android:background="@drawable/bg_card"
-    android:orientation="vertical"
-    android:padding="14dp">
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <TextView
-            android:id="@+id/checkTitle"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:textColor="@color/keel_text"
-            android:textSize="15sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/checkStatus"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:textColor="@color/keel_amber"
-            android:textSize="12sp"
-            android:textStyle="bold" />
-    </LinearLayout>
-
-    <TextView
-        android:id="@+id/checkDetail"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:lineSpacingExtra="2dp"
-        android:textColor="@color/keel_text_dim"
-        android:textSize="13sp" />
-
-    <Button
-        android:id="@+id/checkFix"
-        android:layout_width="wrap_content"
-        android:layout_height="36dp"
-        android:layout_marginTop="10dp"
-        android:background="@drawable/bg_btn_amber"
-        android:minWidth="0dp"
-        android:paddingHorizontal="16dp"
-        android:text="@string/btn_fix"
-        android:textAllCaps="false"
-        android:textColor="@color/keel_ink"
-        android:textSize="12sp"
-        android:textStyle="bold"
-        android:visibility="gone" />
-</LinearLayout>
-`;
-
-const ITEM_DOCK_XML = `<?xml version="1.0" encoding="utf-8"?>
-<ImageView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="0dp"
-    android:layout_height="56dp"
-    android:layout_weight="1"
-    android:background="?android:attr/selectableItemBackground"
-    android:contentDescription="@null"
-    android:padding="4dp"
-    android:scaleType="fitCenter" />
-`;
-
-const IC_FOREGROUND_XML = `<?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <group android:translateY="6">
-        <path android:fillColor="#FFFFFF" android:pathData="M55,16 L55,41 L75,41 Z" />
-        <path android:fillColor="#FFFFFF" android:pathData="M51,22 L51,41 L37,41 Z" />
-        <path android:fillColor="#FFB84D" android:pathData="M30,44 L78,44 L70,54 L38,54 Z" />
-        <path android:fillColor="#FFB84D" android:pathData="M50,54 L58,54 L56,72 L52,72 Z" />
-        <path android:fillColor="#FFB84D" android:pathData="M49.5,75.5 a4.5,4.5 0 1,0 9,0 a4.5,4.5 0 1,0 -9,0 Z" />
-        <path android:fillColor="#00000000" android:pathData="M22,58 Q27,54 32,58 T42,58" android:strokeColor="#FFB84D" android:strokeLineCap="round" android:strokeWidth="3" />
-        <path android:fillColor="#00000000" android:pathData="M66,58 Q71,54 76,58 T86,58" android:strokeColor="#FFB84D" android:strokeLineCap="round" android:strokeWidth="3" />
-    </group>
-</vector>
-`;
-
-const IC_LAUNCHER_XML = `<?xml version="1.0" encoding="utf-8"?>
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/keel_indigo" />
-    <foreground android:drawable="@drawable/ic_launcher_foreground" />
-    <monochrome android:drawable="@drawable/ic_launcher_foreground" />
-</adaptive-icon>
-`;
-
-const CRASH_POLICY_TEST_KT = `package dev.keel.launcher.core.healer
-
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
-
-class CrashPolicyTest {
-    private val now = 1_000_000_000L
-
-    @Test fun twoCrashesIsNotSafeMode() {
-        assertFalse(CrashPolicy.shouldEnterSafeMode(listOf(now - 1000, now - 500), now))
-    }
-
-    @Test fun threeRecentCrashesIsSafeMode() {
-        assertTrue(CrashPolicy.shouldEnterSafeMode(listOf(now - 3000, now - 2000, now - 1000), now))
-    }
-
-    @Test fun oldCrashesAreIgnored() {
-        val old = now - CrashPolicy.WINDOW_MS - 1
-        assertFalse(CrashPolicy.shouldEnterSafeMode(listOf(old, old, old), now))
-    }
-
-    @Test fun futureCrashesAreIgnored() {
-        assertFalse(CrashPolicy.shouldEnterSafeMode(listOf(now + 1000, now + 2000, now + 3000), now))
-    }
-}
-`;
-
-const KEEL_CONFIG_TEST_KT = `package dev.keel.launcher.core.healer
-
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Test
-
-class KeelConfigTest {
-    @Test fun roundTripV2() {
-        val c = KeelConfig(dock = listOf("a.b", "c.d"), hiddenPkgs = listOf("x.y"))
-        assertEquals(c, KeelConfig.fromJson(c.toJson()))
-    }
-
-    @Test fun migratesV1() {
-        val v1 = """{"v":1,"dock":["a.b","c.d"]}"""
-        assertEquals(listOf("a.b", "c.d"), KeelConfig.fromJson(v1)?.dock)
-    }
-
-    @Test fun garbageReturnsNull() {
-        assertNull(KeelConfig.fromJson("{not json"))
-        assertNull(KeelConfig.fromJson(""))
-        assertNull(KeelConfig.fromJson(null))
-    }
-
-    @Test fun wrongVersionReturnsNull() {
-        assertNull(KeelConfig.fromJson("""{"v":99,"dock":[]}"""))
-    }
-
-    @Test fun dockIsCleaned() {
-        val raw = """{"v":2,"dock":["a","a","","b","c","d","e","f"]}"""
-        assertEquals(listOf("a", "b", "c", "d", "e"), KeelConfig.fromJson(raw)?.dock)
-    }
-}
-`;
-
-const SHIZUKU_COMMANDS_TEST_KT = `package dev.keel.launcher.core.shizuku
-
-import org.junit.Assert.assertTrue
-import org.junit.Test
-
-class ShizukuCommandsTest {
-    @Test fun everyCommandHasNonEmptyApplyAndRollback() {
-        ShizukuCommandId.entries.forEach { id ->
-            val pair = ShizukuCommands.build(id, "dev.keel.launcher")
-            assertTrue(pair.apply.isNotBlank())
-            assertTrue(pair.rollback.isNotBlank())
-        }
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun rejectsShellInjectionPackage() {
-        ShizukuCommands.build(ShizukuCommandId.EXEMPT_DOZE, "dev.keel; rm -rf /")
-    }
-}
-`;
-
-const OEM_CATALOG_TEST_KT = `package dev.keel.launcher.core.compat
-
-import org.junit.Assert.assertTrue
-import org.junit.Test
-
-class OemFixCatalogTest {
-    @Test fun hyperOsIncludesNavigationBridge() {
-        val ids = OemFixCatalog.forFamily(OemFamily.HYPEROS).map { it.id }
-        assertTrue("hyperos_nav" in ids)
-        assertTrue("hyperos_appops" in ids)
-    }
-
-    @Test fun aospExcludesXiaomiSpecificRules() {
-        val ids = OemFixCatalog.forFamily(OemFamily.AOSP).map { it.id }
-        assertTrue("hyperos_nav" !in ids)
-        assertTrue("doze_exempt" in ids)
-    }
-}
-`;
-
-const SHIZUKU_STATUS_MONITOR_KT = `package dev.keel.launcher.core.shizuku
-
-import android.content.Context
-import android.content.pm.PackageManager
-import rikka.shizuku.Shizuku
-
-/** Automatically checks Shizuku installation, binder liveness, and permission grant. */
-class ShizukuStatusMonitor(private val context: Context) {
-    private val pkg = "moe.shizuku.privileged.api"
-    private var lastStatus: ShizukuStatus = ShizukuStatus.NOT_RUNNING
-
-    private val binderReceived = Shizuku.OnBinderReceivedListener { notifyChanged() }
-    private val binderDead = Shizuku.OnBinderDeadListener { notifyChanged() }
-    private val permissionListener = Shizuku.OnRequestPermissionResultListener { _, _ -> notifyChanged() }
-    private var callback: ((ShizukuStatus) -> Unit)? = null
-
-    fun isInstalled(): Boolean = try {
-        context.packageManager.getPackageInfo(pkg, 0)
-        true
-    } catch (_: PackageManager.NameNotFoundException) {
-        false
-    }
-
-    fun start(onChanged: (ShizukuStatus) -> Unit) {
-        callback = onChanged
-        try {
-            Shizuku.addBinderReceivedListenerSticky(binderReceived)
-            Shizuku.addBinderDeadListener(binderDead)
-            Shizuku.addRequestPermissionResultListener(permissionListener)
-        } catch (_: Throwable) {
-            // Shizuku service unavailable
-        }
-        onChanged(ShizukuBridge.status())
-    }
-
-    fun stop() {
-        callback = null
-        try {
-            Shizuku.removeBinderReceivedListener(binderReceived)
-            Shizuku.removeBinderDeadListener(binderDead)
-            Shizuku.removeRequestPermissionResultListener(permissionListener)
-        } catch (_: Throwable) {
-            // ignore
-        }
-    }
-
-    private fun notifyChanged() {
-        val next = ShizukuBridge.status()
-        if (next != lastStatus) {
-            lastStatus = next
-            callback?.invoke(next)
-        }
-    }
-}
-`;
-
-const SHIZUKU_EXECUTOR_KT = `package dev.keel.launcher.core.shizuku
-
-data class ExecutionAuditEntry(
-    val commandId: ShizukuCommandId,
-    val rollback: Boolean,
-    val command: String,
-    val ok: Boolean,
-    val output: String,
-    val timestampMs: Long,
-)
-
-/**
- * Secure wrapper for privileged shell execution.
- * Enforces allowlisted IDs, package validation, rollback pairing, and audit history.
- */
-object ShizukuExecutor {
-    private const val MAX_LOG = 40
-    private val pkgRegex = Regex("^[a-zA-Z0-9._]+$")
-    private val auditLog = ArrayDeque<ExecutionAuditEntry>()
-
-    fun validate(id: ShizukuCommandId, packageName: String, ready: Boolean): String? {
-        if (!pkgRegex.matches(packageName)) return "Rejected invalid package name"
-        val pair = ShizukuCommands.build(id, packageName)
-        if (pair.apply.isBlank() || pair.rollback.isBlank()) return "Missing rollback command"
-        if (!ready) return "Shizuku is not connected or authorized"
-        return null
-    }
-
-    fun execute(
-        id: ShizukuCommandId,
-        packageName: String,
-        rollback: Boolean = false,
-        dryRun: Boolean = false,
-    ): ShellResult {
-        val ready = ShizukuBridge.status() == ShizukuStatus.READY
-        val error = validate(id, packageName, ready || dryRun)
-        if (error != null) return ShellResult(false, error)
-
-        val pair = ShizukuCommands.build(id, packageName)
-        val cmd = if (rollback) pair.rollback else pair.apply
-        val result = if (dryRun) {
-            ShellResult(true, "dry-run: $cmd")
-        } else {
-            ShizukuBridge.run(id, packageName, rollback)
-        }
-        record(ExecutionAuditEntry(id, rollback, cmd, result.ok, result.output, System.currentTimeMillis()))
-        return result
-    }
-
-    fun history(): List<ExecutionAuditEntry> = auditLog.toList()
-
-    private fun record(entry: ExecutionAuditEntry) {
-        auditLog.addFirst(entry)
-        while (auditLog.size > MAX_LOG) auditLog.removeLast()
-    }
-}
-`;
-
-const SHIZUKU_PROMPT_KT = `package dev.keel.launcher.core.shizuku
-
-import android.app.Activity
-import android.app.AlertDialog
-import android.content.Intent
-import android.provider.Settings
-import android.widget.Toast
-
-/** Prompts the user with actionable Wireless Debugging steps if Shizuku is missing or stopped. */
-object ShizukuConnectionPrompt {
-    private const val SHIZUKU_PKG = "moe.shizuku.privileged.api"
-
-    fun showIfNeeded(activity: Activity, monitor: ShizukuStatusMonitor): Boolean {
-        val status = ShizukuBridge.status()
-        if (status == ShizukuStatus.READY) return false
-
-        if (status == ShizukuStatus.NEEDS_PERMISSION) {
-            AlertDialog.Builder(activity)
-                .setTitle("Allow Shizuku access")
-                .setMessage("Shizuku is running. Grant Keel permission to run reversible OEM fixes (animations, gesture bridge, notification badges).")
-                .setPositiveButton("Request permission") { _, _ -> ShizukuBridge.requestPermission() }
-                .setNegativeButton("Later", null)
-                .show()
-            return true
-        }
-
-        val installed = monitor.isInstalled()
-        val message = if (installed) {
-            "Shizuku is installed but not running.\\n\\n1. Open Shizuku\\n2. Tap Start under Wireless Debugging\\n3. Return to Keel to apply one-click fixes."
-        } else {
-            "Shizuku is not installed.\\n\\nInstall moe.shizuku.privileged.api, pair Wireless Debugging once, then reopen Keel Troubleshooting."
-        }
-        AlertDialog.Builder(activity)
-            .setTitle(if (installed) "Start Shizuku" else "Install Shizuku")
-            .setMessage(message)
-            .setPositiveButton(if (installed) "Open Shizuku" else "Developer options") { _, _ ->
-                openFallback(activity, installed)
-            }
-            .setNegativeButton("Continue manually", null)
-            .show()
-        return true
-    }
-
-    private fun openFallback(activity: Activity, installed: Boolean) {
-        val intent = if (installed) {
-            activity.packageManager.getLaunchIntentForPackage(SHIZUKU_PKG)
-        } else {
-            Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
-        }
-        try {
-            if (intent != null) activity.startActivity(intent)
-        } catch (_: Exception) {
-            Toast.makeText(activity, "Open Shizuku manually", Toast.LENGTH_SHORT).show()
-        }
-    }
-}
-`;
-
-const BADGE_LISTENER_KT = `package dev.keel.launcher.core.notifications
-
-import android.service.notification.NotificationListenerService
-import android.service.notification.StatusBarNotification
-import java.util.concurrent.ConcurrentHashMap
-
-/** Lightweight notification listener tracking unread counts per package for launcher badges. */
-class BadgeListenerService : NotificationListenerService() {
-    override fun onListenerConnected() {
-        rebuildCounts()
-    }
-
-    override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        rebuildCounts()
-    }
-
-    override fun onNotificationRemoved(sbn: StatusBarNotification?) {
-        rebuildCounts()
-    }
-
-    private fun rebuildCounts() {
-        val map = mutableMapOf<String, Int>()
-        try {
-            activeNotifications?.forEach { sbn ->
-                if (!sbn.isOngoing) {
-                    map[sbn.packageName] = (map[sbn.packageName] ?: 0) + 1
-                }
-            }
-            counts.clear()
-            counts.putAll(map)
-        } catch (_: Throwable) {
-            // never crash launcher on notification query errors
-        }
-    }
-
-    companion object {
-        private val counts = ConcurrentHashMap<String, Int>()
-        fun unreadCount(packageName: String): Int = counts[packageName] ?: 0
-    }
-}
-`;
-
-const TROUBLESHOOT_DETECTOR_KT = `package dev.keel.launcher.core.health
-
-import dev.keel.launcher.core.compat.DeviceProfile
-import dev.keel.launcher.core.compat.OemFamily
-import dev.keel.launcher.core.shizuku.ShizukuCommandId
-
-data class TroubleshootItem(
-    val id: String,
-    val title: String,
-    val reason: String,
-    val commandId: ShizukuCommandId,
-    val detected: Boolean,
-)
-
-/** Pure detector listing active OEM restrictions that Keel can repair via Shizuku. */
-object TroubleshootDetector {
-    fun detect(
-        profile: DeviceProfile,
-        animationsZeroed: Boolean,
-        badgesDisabled: Boolean,
-        batteryRestricted: Boolean,
-    ): List<TroubleshootItem> = buildList {
-        if (profile.xiaomiFamily) {
-            add(
-                TroubleshootItem(
-                    id = "hyperos_gestures",
-                    title = "HyperOS 3-button nav protection",
-                    reason = "OEM restricts 3rd-party gestures without root. Restores safe visible 3-button bar instead of hiding it.",
-                    commandId = ShizukuCommandId.RESTORE_THREE_BUTTON_NAV,
-                    detected = true,
-                ),
-            )
-        }
-        if (animationsZeroed) {
-            add(
-                TroubleshootItem(
-                    id = "anim_zero",
-                    title = "Animation scale set to 0x",
-                    reason = "0x breaks Recents transitions; restore 0.5x.",
-                    commandId = ShizukuCommandId.SET_ANIMATION_HALF,
-                    detected = true,
-                ),
-            )
-        }
-        if (profile.family != OemFamily.AOSP) {
-            add(
-                TroubleshootItem(
-                    id = "refresh_throttle",
-                    title = "Third-party launcher refresh throttle",
-                    reason = "Unlock smooth 120Hz transitions and 0.5x scales.",
-                    commandId = ShizukuCommandId.UNLOCK_PEAK_REFRESH,
-                    detected = true,
-                ),
-            )
-        }
-        if (badgesDisabled) {
-            add(
-                TroubleshootItem(
-                    id = "badges",
-                    title = "Notification badges disabled",
-                    reason = "Authorize BadgeListenerService and enable badging.",
-                    commandId = ShizukuCommandId.ENABLE_NOTIFICATION_BADGES,
-                    detected = true,
-                ),
-            )
-        }
-        if (batteryRestricted) {
-            add(
-                TroubleshootItem(
-                    id = "battery",
-                    title = "Background kill / Doze restriction",
-                    reason = "Whitelist Keel from Doze and force active standby bucket.",
-                    commandId = ShizukuCommandId.EXEMPT_DOZE,
-                    detected = true,
-                ),
-            )
-        }
-    }
-}
-`;
-
-const TROUBLESHOOT_ACTIVITY_KT = `package dev.keel.launcher.health
-
-import android.app.Activity
-import android.os.Bundle
-import android.os.PowerManager
-import android.provider.Settings
-import android.view.View
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.TextView
-import android.widget.Toast
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import dev.keel.launcher.R
-import dev.keel.launcher.core.compat.DeviceProfile
-import dev.keel.launcher.core.compat.NavigationDiagnostics
-import dev.keel.launcher.core.health.TroubleshootDetector
-import dev.keel.launcher.core.shizuku.ShizukuBridge
-import dev.keel.launcher.core.shizuku.ShizukuConnectionPrompt
-import dev.keel.launcher.core.shizuku.ShizukuExecutor
-import dev.keel.launcher.core.shizuku.ShizukuStatus
-import dev.keel.launcher.core.shizuku.ShizukuStatusMonitor
-
-/** Dedicated troubleshooting dashboard with honest navigation diagnostics & Shizuku fix cards. */
-class TroubleshootActivity : Activity() {
-    private val profile by lazy { DeviceProfile.detect() }
-    private lateinit var monitor: ShizukuStatusMonitor
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        setContentView(R.layout.activity_troubleshoot)
-        monitor = ShizukuStatusMonitor(this)
-
-        val content = findViewById<View>(R.id.troubleshootContent)
-        val basePad = (20 * resources.displayMetrics.density).toInt()
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.troubleshootRoot)) { _, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            content.setPadding(
-                basePad + bars.left,
-                basePad + bars.top,
-                basePad + bars.right,
-                basePad * 2 + bars.bottom,
-            )
-            insets
-        }
-
-        findViewById<Button>(R.id.btnCheckShizuku).setOnClickListener {
-            if (!ShizukuConnectionPrompt.showIfNeeded(this, monitor)) {
-                Toast.makeText(this, "Shizuku is connected and ready", Toast.LENGTH_SHORT).show()
-            }
-            render()
-        }
-    }
-
-    override fun onStart() {
-        super.onStart()
-        monitor.start { runOnUiThread { render() } }
-    }
-
-    override fun onStop() {
-        monitor.stop()
-        super.onStop()
-    }
-
-    private fun render() {
-        val status = ShizukuBridge.status()
-        val diag = NavigationDiagnostics.inspect(this, profile)
-        findViewById<TextView>(R.id.shizukuStatus).text = buildString {
-            appendLine(when (status) {
-                ShizukuStatus.READY -> "Shizuku: Connected & authorized"
-                ShizukuStatus.NEEDS_PERMISSION -> "Shizuku: Running — permission needed"
-                ShizukuStatus.NOT_RUNNING -> "Shizuku: Not running (optional)"
-            })
-            append("Navigation: \${diag.statusLabel} — \${diag.detail}")
-        }
-
-        val pm = getSystemService(PowerManager::class.java)
-        val batteryRestricted = pm?.isIgnoringBatteryOptimizations(packageName) != true
-        val animOff = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-        val listeners = Settings.Secure.getString(contentResolver, "enabled_notification_listeners").orEmpty()
-        val badgesDisabled = !listeners.contains(packageName)
-
-        val list = findViewById<LinearLayout>(R.id.troubleshootList)
-        list.removeAllViews()
-        TroubleshootDetector.detect(profile, animOff, badgesDisabled, batteryRestricted).forEach { item ->
-            val row = layoutInflater.inflate(R.layout.item_check, list, false)
-            row.findViewById<TextView>(R.id.checkTitle).text = item.title
-            row.findViewById<TextView>(R.id.checkStatus).text = "Fixable"
-            row.findViewById<TextView>(R.id.checkDetail).text = item.reason
-            val fixBtn = row.findViewById<Button>(R.id.checkFix)
-            fixBtn.visibility = View.VISIBLE
-            fixBtn.setOnClickListener {
-                if (ShizukuConnectionPrompt.showIfNeeded(this, monitor)) return@setOnClickListener
-                val res = ShizukuExecutor.execute(item.commandId, packageName)
-                Toast.makeText(this, res.output, Toast.LENGTH_SHORT).show()
-                render()
-            }
-            list.addView(row)
-        }
-    }
-}
-`;
-
-const ACTIVITY_TROUBLESHOOT_XML = `<?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/troubleshootRoot"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@color/keel_ink"
-    android:clipToPadding="false"
-    android:fillViewport="true">
-
-    <LinearLayout
-        android:id="@+id/troubleshootContent"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="20dp">
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/troubleshoot_title"
-            android:textColor="@color/keel_amber"
-            android:textSize="24sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/shizukuStatus"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:background="@drawable/bg_card"
-            android:lineSpacingExtra="3dp"
-            android:padding="14dp"
-            android:textColor="@color/keel_text_dim"
-            android:textSize="13sp" />
-
-        <Button
-            android:id="@+id/btnCheckShizuku"
-            android:layout_width="match_parent"
-            android:layout_height="46dp"
-            android:layout_marginTop="12dp"
-            android:background="@drawable/bg_btn_amber"
-            android:text="Check Shizuku connection"
-            android:textAllCaps="false"
-            android:textColor="@color/keel_ink"
-            android:textStyle="bold" />
-
-        <LinearLayout
-            android:id="@+id/troubleshootList"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:orientation="vertical" />
-    </LinearLayout>
-</ScrollView>
-`;
-
-const SHIZUKU_EXECUTOR_TEST_KT = `package dev.keel.launcher.core.shizuku
-
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
-
-class ShizukuExecutorTest {
-    @Test fun rejectsInvalidPackageName() {
-        val err = ShizukuExecutor.validate(ShizukuCommandId.EXEMPT_DOZE, "bad;reboot", true)
-        assertNotNull(err)
-    }
-
-    @Test fun rejectsWhenNotReady() {
-        val err = ShizukuExecutor.validate(ShizukuCommandId.EXEMPT_DOZE, "dev.keel.launcher", false)
-        assertNotNull(err)
-    }
-
-    @Test fun allowsValidAuthorizedCommand() {
-        val err = ShizukuExecutor.validate(ShizukuCommandId.ENABLE_NOTIFICATION_BADGES, "dev.keel.launcher", true)
-        assertNull(err)
-    }
-
-    @Test fun dryRunRecordsAuditEntry() {
-        val res = ShizukuExecutor.execute(ShizukuCommandId.UNLOCK_PEAK_REFRESH, "dev.keel.launcher", dryRun = true)
-        assertTrue(res.ok)
-    }
-}
-`;
-
-const TROUBLESHOOT_DETECTOR_TEST_KT = `package dev.keel.launcher.core.health
-
-import dev.keel.launcher.core.compat.DeviceProfile
-import dev.keel.launcher.core.compat.OemFamily
-import org.junit.Assert.assertTrue
-import org.junit.Test
-
-class TroubleshootDetectorTest {
-    @Test fun detectsHyperOsGesturesBadgesAndAnimations() {
-        val profile = DeviceProfile("Xiaomi", "Redmi Note 13 Pro 4G", 35, "15", OemFamily.HYPEROS, "OS3.0")
-        val ids = TroubleshootDetector.detect(profile, animationsZeroed = true, badgesDisabled = true, batteryRestricted = true).map { it.id }
-        assertTrue("hyperos_gestures" in ids)
-        assertTrue("anim_zero" in ids)
-        assertTrue("badges" in ids)
-        assertTrue("battery" in ids)
-    }
-}
-`;
-
-const LAYOUT_PRESET_KT = `package dev.keel.launcher.core.healer
-
-enum class IconShape { SQUIRCLE, CIRCLE, ROUNDED, TEARDROP }
-enum class GridPreset(val cols: Int, val rows: Int) { GRID_4X5(4, 5), GRID_5X5(5, 5), GRID_5X6(5, 6) }
-enum class SearchBarPlacement { BELOW_DOCK, ABOVE_DOCK, HIDDEN }
-enum class ThemeMode { ADAPTIVE, AMOLED, FROSTED }
-
-data class LayoutPreset(
-    val iconShape: IconShape = IconShape.SQUIRCLE,
-    val gridPreset: GridPreset = GridPreset.GRID_4X5,
-    val searchBarPlacement: SearchBarPlacement = SearchBarPlacement.BELOW_DOCK,
-    val themeMode: ThemeMode = ThemeMode.ADAPTIVE,
-    val showAtAGlance: Boolean = true,
-    val showSuggestions: Boolean = true,
-    val showDockBackground: Boolean = true,
-    val showBadges: Boolean = true,
-) {
-    fun cornerRadiusRatio(): Float = when (iconShape) {
-        IconShape.CIRCLE -> 0.50f
-        IconShape.ROUNDED -> 0.22f
-        IconShape.TEARDROP -> 0.44f
-        IconShape.SQUIRCLE -> 0.30f
-    }
-}
-`;
-
-const QUICK_SEARCH_ENGINE_KT = `package dev.keel.launcher.core.search
-
-import kotlin.math.abs
-import kotlin.math.round
-
-object QuickSearchEngine {
-    /**
-     * Safe arithmetic evaluator (no script engine, no shell eval).
-     * Supports +, -, *, /, %, decimals, unary +/-, and parentheses.
-     */
-    fun evaluateMath(raw: String): String? {
-        val input = raw.trim().replace('×', '*').replace('÷', '/').replace(" ", "")
-        if (input.isEmpty() || input.length > 48) return null
-        if (input.none { it in "+-*/%()" }) return null
-        if (input.any { it !in "0123456789.+-*/%()" }) return null
-
-        var pos = 0
-        fun peek(): Char? = if (pos < input.length) input[pos] else null
-
-        fun parseNumber(): Double? {
-            val start = pos
-            var dot = false
-            while (pos < input.length) {
-                val c = input[pos]
-                if (c in '0'..'9') pos++
-                else if (c == '.' && !dot) { dot = true; pos++ }
-                else break
-            }
-            if (pos == start) return null
-            return input.substring(start, pos).toDoubleOrNull()
-        }
-
-        lateinit var parseExpr: () -> Double?
-        fun parseFactor(): Double? = when (peek()) {
-            '+' -> { pos++; parseFactor() }
-            '-' -> { pos++; parseFactor()?.let { -it } }
-            '(' -> {
-                pos++
-                val v = parseExpr()
-                if (v == null || peek() != ')') null else { pos++; v }
-            }
-            else -> parseNumber()
-        }
-
-        fun parseTerm(): Double? {
-            var left = parseFactor() ?: return null
-            while (peek() in listOf('*', '/', '%')) {
-                val op = input[pos++]
-                val right = parseFactor() ?: return null
-                if ((op == '/' || op == '%') && right == 0.0) return null
-                left = when (op) { '*' -> left * right; '/' -> left / right; else -> left % right }
-            }
-            return left
-        }
-
-        parseExpr = {
-            var left = parseTerm()
-            if (left != null) {
-                while (peek() in listOf('+', '-')) {
-                    val op = input[pos++]
-                    val right = parseTerm() ?: run { left = null; break }
-                    left = if (op == '+') left!! + right else left!! - right
-                }
-            }
-            left
-        }
-
-        val value = parseExpr() ?: return null
-        if (pos != input.length || !value.isFinite()) return null
-        val rounded = round(value * 1_000_000.0) / 1_000_000.0
-        return if (abs(rounded % 1.0) < 1e-9) rounded.toLong().toString() else rounded.toString()
-    }
-}
-`;
-
-const FOLDER_STORE_KT = `package dev.keel.launcher.core.folders
-
-data class LauncherFolder(val id: String, val name: String, val packages: List<String>)
-
-object FolderStore {
-    const val MAX_FOLDER_ITEMS = 12
-
-    fun selfHeal(folders: List<LauncherFolder>, installed: Set<String>): List<LauncherFolder> =
-        folders.mapNotNull { folder ->
-            val kept = folder.packages.distinct().filter { it in installed }.take(MAX_FOLDER_ITEMS)
-            if (kept.isEmpty()) null else folder.copy(packages = kept)
-        }
-
-    fun addApp(folders: List<LauncherFolder>, folderId: String, pkg: String): List<LauncherFolder> =
-        folders.map { folder ->
-            if (folder.id != folderId || pkg in folder.packages) folder
-            else folder.copy(packages = (folder.packages + pkg).take(MAX_FOLDER_ITEMS))
-        }
-
-    fun removeApp(folders: List<LauncherFolder>, folderId: String, pkg: String): List<LauncherFolder> =
-        folders.mapNotNull { folder ->
-            if (folder.id != folderId) folder
-            else {
-                val kept = folder.packages.filterNot { it == pkg }
-                if (kept.isEmpty()) null else folder.copy(packages = kept)
-            }
-        }
-
-    fun rename(folders: List<LauncherFolder>, folderId: String, newName: String): List<LauncherFolder> {
-        val clean = newName.trim().take(20).ifEmpty { "Folder" }
-        return folders.map { if (it.id == folderId) it.copy(name = clean) else it }
-    }
-}
-`;
-
-const ICON_SHAPE_MASK_KT = `package dev.keel.launcher.ui
-
-import android.graphics.Outline
-import android.view.View
-import android.view.ViewOutlineProvider
-import dev.keel.launcher.core.healer.IconShape
-import kotlin.math.min
-
-object IconShapeMask {
-    fun apply(view: View, shape: IconShape) {
-        view.outlineProvider = object : ViewOutlineProvider() {
-            override fun getOutline(v: View, outline: Outline) {
-                val size = min(v.width, v.height)
-                if (size <= 0) return
-                val ratio = when (shape) {
-                    IconShape.CIRCLE -> 0.50f
-                    IconShape.ROUNDED -> 0.22f
-                    IconShape.TEARDROP -> 0.42f
-                    IconShape.SQUIRCLE -> 0.30f
-                }
-                outline.setRoundRect(0, 0, v.width, v.height, size * ratio)
-            }
-        }
-        view.clipToOutline = true
-    }
-}
-`;
-
-const AT_A_GLANCE_VIEW_KT = `package dev.keel.launcher.ui
-
-import android.content.Context
-import android.util.AttributeSet
-import android.widget.LinearLayout
-import android.widget.TextView
-import dev.keel.launcher.core.compat.DeviceProfile
-import dev.keel.launcher.core.shizuku.ShizukuBridge
-import dev.keel.launcher.core.shizuku.ShizukuStatus
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-
-class AtAGlanceView @JvmOverloads constructor(
-    context: Context,
-    attrs: AttributeSet? = null,
-) : LinearLayout(context, attrs) {
-    private val dateText = TextView(context)
-    private val statusText = TextView(context)
-
-    init {
-        orientation = VERTICAL
-        dateText.textSize = 15f
-        dateText.setTextColor(0xFFFFFFFF.toInt())
-        dateText.setShadowLayer(4f, 0f, 1f, 0x99000000.toInt())
-        statusText.textSize = 12f
-        statusText.setTextColor(0xCCB8C4DC.toInt())
-        statusText.setShadowLayer(4f, 0f, 1f, 0x99000000.toInt())
-        addView(dateText)
-        addView(statusText)
-        refresh()
-    }
-
-    fun refresh() {
-        val fmt = SimpleDateFormat("EEE, MMM d", Locale.getDefault())
-        dateText.text = fmt.format(Date())
-        val profile = DeviceProfile.detect()
-        val badge = when (ShizukuBridge.status()) {
-            ShizukuStatus.READY -> "Shizuku ready"
-            ShizukuStatus.NEEDS_PERMISSION -> "Shizuku pending"
-            ShizukuStatus.NOT_RUNNING -> "Standard mode"
-        }
-        statusText.text = "\${profile.romLabel()} · $badge"
-    }
-}
-`;
-
-const FOLDER_DIALOG_KT = `package dev.keel.launcher.ui
-
-import android.app.AlertDialog
-import android.content.Context
-import android.widget.EditText
-import dev.keel.launcher.core.folders.LauncherFolder
-
-object FolderDialog {
-    fun show(
-        context: Context,
-        folder: LauncherFolder,
-        onLaunchPkg: (String) -> Unit,
-        onRename: (String) -> Unit,
-        onRemoveFolder: () -> Unit,
-    ) {
-        val labels = folder.packages.toTypedArray()
-        AlertDialog.Builder(context)
-            .setTitle(folder.name)
-            .setItems(labels) { _, idx -> onLaunchPkg(labels[idx]) }
-            .setNeutralButton("Rename") { _, _ ->
-                val input = EditText(context).apply { setText(folder.name) }
-                AlertDialog.Builder(context)
-                    .setTitle("Rename folder")
-                    .setView(input)
-                    .setPositiveButton("Save") { _, _ -> onRename(input.text.toString()) }
-                    .setNegativeButton("Cancel", null)
-                    .show()
-            }
-            .setNegativeButton("Delete") { _, _ -> onRemoveFolder() }
-            .setPositiveButton("Close", null)
-            .show()
-    }
-}
-`;
-
-const HOME_SETTINGS_ACTIVITY_KT = `package dev.keel.launcher.settings
-
-import android.app.Activity
-import android.content.Intent
-import android.os.Bundle
-import android.widget.Button
-import android.widget.Switch
-import dev.keel.launcher.R
-import dev.keel.launcher.core.healer.IconShape
-import dev.keel.launcher.health.TroubleshootActivity
-
-class HomeSettingsActivity : Activity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_home_settings)
-
-        val prefs = getSharedPreferences("keel_layout", MODE_PRIVATE)
-        val glanceSwitch = findViewById<Switch>(R.id.switchAtAGlance)
-        val labelsSwitch = findViewById<Switch>(R.id.switchLabels)
-        val badgesSwitch = findViewById<Switch>(R.id.switchBadges)
-
-        glanceSwitch.isChecked = prefs.getBoolean("show_at_a_glance", true)
-        labelsSwitch.isChecked = prefs.getBoolean("show_labels", true)
-        badgesSwitch.isChecked = prefs.getBoolean("show_badges", true)
-
-        glanceSwitch.setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean("show_at_a_glance", on).apply() }
-        labelsSwitch.setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean("show_labels", on).apply() }
-        badgesSwitch.setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean("show_badges", on).apply() }
-
-        findViewById<Button>(R.id.btnCycleShape).setOnClickListener {
-            val current = prefs.getString("icon_shape", IconShape.SQUIRCLE.name)
-            val all = IconShape.values()
-            val next = all[(all.indexOfFirst { it.name == current }.coerceAtLeast(0) + 1) % all.size]
-            prefs.edit().putString("icon_shape", next.name).apply()
-            it.let { b -> (b as Button).text = "Icon shape: \${next.name.lowercase()}" }
-        }
-
-        findViewById<Button>(R.id.btnOpenTroubleshoot).setOnClickListener {
-            startActivity(Intent(this, KeelSettingsActivity::class.java))
-        }
-    }
-}
-`;
-
-const ACTIVITY_HOME_SETTINGS_XML = `<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@color/keel_ink"
-    android:orientation="vertical"
-    android:padding="20dp">
-
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="@string/home_settings_title"
-        android:textColor="@android:color/white"
-        android:textSize="22sp"
-        android:textStyle="bold" />
-
-    <Switch
-        android:id="@+id/switchAtAGlance"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="20dp"
-        android:text="At a Glance header"
-        android:textColor="@android:color/white" />
-
-    <Switch
-        android:id="@+id/switchLabels"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:text="Show app labels"
-        android:textColor="@android:color/white" />
-
-    <Switch
-        android:id="@+id/switchBadges"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:text="Notification badges"
-        android:textColor="@android:color/white" />
-
-    <Button
-        android:id="@+id/btnCycleShape"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="20dp"
-        android:text="Icon shape: squircle" />
-
-    <Button
-        android:id="@+id/btnOpenTroubleshoot"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:text="@string/troubleshoot_title" />
-</LinearLayout>
-`;
-
-const QUICK_SEARCH_TEST_KT = `package dev.keel.launcher.core.search
-
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Test
-
-class QuickSearchEngineTest {
-    @Test fun evaluatesBasicArithmetic() {
-        assertEquals("360", QuickSearchEngine.evaluateMath("24*15"))
-        assertEquals("41", QuickSearchEngine.evaluateMath("(100-18)/2"))
-        assertEquals("7.5", QuickSearchEngine.evaluateMath("15/2"))
-    }
-
-    @Test fun rejectsUnsafeOrNonMathStrings() {
-        assertNull(QuickSearchEngine.evaluateMath("10/0"))
-        assertNull(QuickSearchEngine.evaluateMath("12345"))
-        assertNull(QuickSearchEngine.evaluateMath("rm -rf /"))
-    }
-}
-`;
-
-const FOLDER_STORE_TEST_KT = `package dev.keel.launcher.core.folders
-
-import org.junit.Assert.assertEquals
-import org.junit.Test
-
-class FolderStoreTest {
-    @Test fun selfHealsUninstalledPackagesAndDropsEmptyFolders() {
-        val folders = listOf(
-            LauncherFolder("a", "Tools", listOf("com.one", "com.gone")),
-            LauncherFolder("b", "Empty", listOf("com.gone")),
-        )
-        val healed = FolderStore.selfHeal(folders, setOf("com.one"))
-        assertEquals(1, healed.size)
-        assertEquals(listOf("com.one"), healed[0].packages)
-    }
-
-    @Test fun renamesAndTrimsFolderSafely() {
-        val list = listOf(LauncherFolder("a", "Old", listOf("com.one")))
-        assertEquals("Media", FolderStore.rename(list, "a", "  Media  ")[0].name)
-        assertEquals("Folder", FolderStore.rename(list, "a", "   ")[0].name)
-    }
-}
-`;
-
-const NAVIGATION_DIAGNOSTICS_KT = `package dev.keel.launcher.core.compat
-
-import android.content.Context
-import android.provider.Settings
-
-enum class NavCompatStatus(val label: String) {
-    SUPPORTED("SUPPORTED"),
-    LIMITED("LIMITED"),
-    OEM_RESTRICTED("OEM RESTRICTED"),
-    UNKNOWN("UNKNOWN"),
-    BUTTON_MODE("BUTTON MODE"),
-}
-
-data class NavigationReport(
-    val status: NavCompatStatus,
-    val statusLabel: String,
-    val systemNavMode: Int,
-    val detail: String,
-    val recommendation: String,
-)
-
-/** Honest 5-state navigation compatibility inspector. Never fakes gestures. */
-object NavigationDiagnostics {
-    fun evaluate(family: OemFamily, systemNavMode: Int): NavigationReport {
-        if (systemNavMode == 0) {
-            return NavigationReport(
-                status = NavCompatStatus.BUTTON_MODE,
-                statusLabel = NavCompatStatus.BUTTON_MODE.label,
-                systemNavMode = systemNavMode,
-                detail = "3-button system navigation is active and fully reliable with Keel.",
-                recommendation = "Recommended on HyperOS/MIUI. Keep system buttons visible.",
-            )
-        }
-        return when (family) {
-            OemFamily.HYPEROS, OemFamily.MIUI -> NavigationReport(
-                status = NavCompatStatus.OEM_RESTRICTED,
-                statusLabel = NavCompatStatus.OEM_RESTRICTED.label,
-                systemNavMode = systemNavMode,
-                detail = "Xiaomi couples full-screen gesture recents to com.miui.home. No non-root app can safely replace them.",
-                recommendation = "Switch System navigation to Buttons, or keep stock launcher for native gestures.",
-            )
-            OemFamily.COLOROS, OemFamily.ORIGINOS, OemFamily.OXYGENOS,
-            OemFamily.REALMEUI, OemFamily.MAGICOS, OemFamily.HARMONYOS -> NavigationReport(
-                status = NavCompatStatus.LIMITED,
-                statusLabel = NavCompatStatus.LIMITED.label,
-                systemNavMode = systemNavMode,
-                detail = "Gestures work with occasional QuickStep transition lag on third-party launchers.",
-                recommendation = "Normalize animations to 0.5x or use 3-button mode for zero delay.",
-            )
-            OemFamily.AOSP, OemFamily.NOTHINGOS, OemFamily.ONEUI -> NavigationReport(
-                status = NavCompatStatus.SUPPORTED,
-                statusLabel = NavCompatStatus.SUPPORTED.label,
-                systemNavMode = systemNavMode,
-                detail = "Native Android gesture navigation works with Keel.",
-                recommendation = "Keep Keel set as default Home role.",
-            )
-        }
-    }
-
-    fun inspect(ctx: Context, profile: DeviceProfile): NavigationReport {
-        val mode = try {
-            Settings.Secure.getInt(ctx.contentResolver, "navigation_mode", -1)
-        } catch (_: Exception) {
-            -1
-        }
-        if (mode < 0) {
-            return NavigationReport(
-                status = NavCompatStatus.UNKNOWN,
-                statusLabel = NavCompatStatus.UNKNOWN.label,
-                systemNavMode = mode,
-                detail = "Could not read Android navigation_mode setting on this build.",
-                recommendation = "Check Settings > System navigation manually.",
-            )
-        }
-        return evaluate(profile.family, mode)
-    }
-}
-`;
-
-const BACKUP_MANAGER_KT = `package dev.keel.launcher.core.healer
-
-import org.json.JSONObject
-
-data class RestoreResult(
-    val ok: Boolean,
-    val config: KeelConfig?,
-    val message: String,
-)
-
-/** Strict versioned backup exporter & validator. Never corrupts a valid layout. */
-object BackupManager {
-    const val SCHEMA_VERSION = 2
-
-    fun export(config: KeelConfig, appVersion: String): String =
-        JSONObject()
-            .put("keelBackupVersion", SCHEMA_VERSION)
-            .put("appVersion", appVersion)
-            .put("config", JSONObject(config.toJson()))
-            .toString(2)
-
-    fun validateAndParse(raw: String?): RestoreResult {
-        if (raw.isNullOrBlank()) {
-            return RestoreResult(false, null, "Backup text is empty.")
-        }
-        return try {
-            val root = JSONObject(raw)
-            val cfgJson = if (root.has("config")) {
-                val schema = root.optInt("keelBackupVersion", -1)
-                if (schema != 1 && schema != SCHEMA_VERSION) {
-                    return RestoreResult(false, null, "Unsupported backup version: $schema")
-                }
-                root.optJSONObject("config")?.toString()
-            } else {
-                raw
-            }
-            val parsed = KeelConfig.fromJson(cfgJson)
-                ?: return RestoreResult(false, null, "Invalid Keel layout data — existing layout kept safe.")
-            RestoreResult(true, parsed, "Backup validated (\${parsed.dock.size} dock, \${parsed.hiddenPkgs.size} hidden).")
-        } catch (_: Exception) {
-            RestoreResult(false, null, "Backup JSON is corrupted — existing layout kept safe.")
-        }
-    }
-}
-`;
-
-const APP_CUSTOMIZE_DIALOG_KT = `package dev.keel.launcher.home
-
-import android.app.Activity
-import android.app.AlertDialog
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
-import android.widget.EditText
-import android.widget.Toast
-import dev.keel.launcher.core.healer.KeelConfig
-
-/** Per-app customization dialog: rename, reset label, dock, home grid, hide, info, uninstall. */
-object AppCustomizeDialog {
-    fun show(
-        activity: Activity,
-        app: AppEntry,
-        config: KeelConfig,
-        onSaveConfig: (KeelConfig) -> Unit,
-    ) {
-        val inDock = app.pkg in config.dock
-        val onHome = app.pkg in config.homePkgs
-        val isHidden = app.pkg in config.hiddenPkgs
-        val hasCustomLabel = config.customLabels.containsKey(app.pkg)
-
-        val options = mutableListOf<Pair<String, () -> Unit>>()
-        options += (if (inDock) "Remove from dock" else "Pin to dock") to {
-            val next = if (inDock) config.dock - app.pkg else (config.dock + app.pkg).takeLast(KeelConfig.MAX_DOCK)
-            onSaveConfig(config.copy(dock = next))
-        }
-        options += (if (onHome) "Remove from home screen" else "Add to home screen") to {
-            val next = if (onHome) config.homePkgs - app.pkg else (config.homePkgs + app.pkg).takeLast(KeelConfig.MAX_HOME)
-            onSaveConfig(config.copy(homePkgs = next))
-        }
-        options += "Rename app" to { showRename(activity, app, config, onSaveConfig) }
-        if (hasCustomLabel) {
-            options += "Reset original name" to {
-                onSaveConfig(config.copy(customLabels = config.customLabels - app.pkg))
-            }
-        }
-        options += (if (isHidden) "Unhide app" else "Hide from drawer") to {
-            val nextHidden = if (isHidden) config.hiddenPkgs - app.pkg else (config.hiddenPkgs + app.pkg).distinct()
-            val nextDock = if (isHidden) config.dock else config.dock - app.pkg
-            val nextHome = if (isHidden) config.homePkgs else config.homePkgs - app.pkg
-            onSaveConfig(config.copy(hiddenPkgs = nextHidden, dock = nextDock, homePkgs = nextHome))
-        }
-        options += "App info" to {
-            safeStart(activity, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:\${app.pkg}")))
-        }
-        options += "Uninstall" to {
-            safeStart(activity, Intent(Intent.ACTION_DELETE, Uri.parse("package:\${app.pkg}")))
-        }
-
-        val currentName = config.customLabels[app.pkg] ?: app.label
-        AlertDialog.Builder(activity)
-            .setTitle(currentName)
-            .setItems(options.map { it.first }.toTypedArray()) { _, idx -> options[idx].second() }
-            .setNegativeButton("Close", null)
-            .show()
-    }
-
-    private fun showRename(
-        activity: Activity,
-        app: AppEntry,
-        config: KeelConfig,
-        onSaveConfig: (KeelConfig) -> Unit,
-    ) {
-        val input = EditText(activity).apply {
-            setText(config.customLabels[app.pkg] ?: app.label)
-            hint = app.label
-        }
-        AlertDialog.Builder(activity)
-            .setTitle("Rename \${app.label}")
-            .setView(input)
-            .setPositiveButton("Save") { _, _ ->
-                val cleaned = input.text.toString().trim().take(20)
-                val nextLabels = if (cleaned.isEmpty() || cleaned == app.label) {
-                    config.customLabels - app.pkg
-                } else {
-                    config.customLabels + (app.pkg to cleaned)
-                }
-                onSaveConfig(config.copy(customLabels = nextLabels))
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun safeStart(activity: Activity, intent: Intent) {
-        try { activity.startActivity(intent) } catch (_: Exception) {
-            Toast.makeText(activity, "Not available on this phone", Toast.LENGTH_SHORT).show()
-        }
-    }
-}
-`;
-
-const KEEL_SETTINGS_ACTIVITY_KT = `package dev.keel.launcher.settings
-
-import android.app.Activity
-import android.app.AlertDialog
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Intent
-import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
-import android.view.View
-import android.widget.Button
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.Switch
-import android.widget.TextView
-import android.widget.Toast
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import dev.keel.launcher.R
-import dev.keel.launcher.core.compat.DeviceProfile
-import dev.keel.launcher.core.compat.NavigationDiagnostics
-import dev.keel.launcher.core.healer.BackupManager
-import dev.keel.launcher.core.healer.ConfigStore
-import dev.keel.launcher.core.healer.KeelConfig
-import dev.keel.launcher.core.update.UpdateChecker
-import dev.keel.launcher.health.HealthActivity
-import dev.keel.launcher.health.TroubleshootActivity
-import android.net.Uri
-import kotlin.concurrent.thread
-
-/** Complete, persistent, searchable Keel launcher settings dashboard. */
-class KeelSettingsActivity : Activity() {
-    private lateinit var store: ConfigStore
-    private lateinit var config: KeelConfig
-    private lateinit var list: LinearLayout
-    private lateinit var search: EditText
-    private val profile by lazy { DeviceProfile.detect() }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        setContentView(R.layout.activity_keel_settings)
-        store = ConfigStore(this)
-        config = store.load()
-        list = findViewById(R.id.settingsList)
-        search = findViewById(R.id.settingsSearch)
-
-        val content = findViewById<View>(R.id.settingsContent)
-        val pad = (18 * resources.displayMetrics.density).toInt()
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.settingsRoot)) { _, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            content.setPadding(pad + bars.left, pad + bars.top, pad + bars.right, pad * 2 + bars.bottom)
-            insets
-        }
-
-        search.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: Editable?) = render()
-        })
-        render()
-    }
-
-    private fun save(next: KeelConfig) {
-        config = next
-        store.save(next)
-        render()
-    }
-
-    private fun render() {
-        val q = search.text.toString().trim().lowercase()
-        list.removeAllViews()
-        val diag = NavigationDiagnostics.inspect(this, profile)
-        val show: (String, String) -> Boolean = { t, d -> q.isEmpty() || t.lowercase().contains(q) || d.lowercase().contains(q) }
-
-        addSection("Appearance & Icons")
-        if (show("Theme mode", config.themeMode)) addButton("Theme: \${config.themeMode}", "Tap to cycle Adaptive / AMOLED / Frosted") {
-            val modes = listOf("ADAPTIVE", "AMOLED", "FROSTED")
-            save(config.copy(themeMode = modes[(modes.indexOf(config.themeMode) + 1) % modes.size]))
-        }
-        if (show("Icon shape", config.iconShape)) addButton("Icon shape: \${config.iconShape}", "Tap to cycle Squircle / Circle / Rounded / Teardrop") {
-            val shapes = listOf("SQUIRCLE", "CIRCLE", "ROUNDED", "TEARDROP")
-            save(config.copy(iconShape = shapes[(shapes.indexOf(config.iconShape) + 1) % shapes.size]))
-        }
-        if (show("Grid columns", "\${config.gridCols}")) addButton("Grid columns: \${config.gridCols}", "Switch between 4 and 5 columns") {
-            save(config.copy(gridCols = if (config.gridCols == 4) 5 else 4))
-        }
-
-        addSection("Home, Dock & Drawer")
-        if (show("At a Glance", "date header")) addToggle("At a Glance header", config.showAtAGlance) { save(config.copy(showAtAGlance = it)) }
-        if (show("Show app labels", "names")) addToggle("Show app labels", config.showLabels) { save(config.copy(showLabels = it)) }
-        if (show("Dock background pill", "frosted")) addToggle("Dock frosted background", config.showDockBg) { save(config.copy(showDockBg = it)) }
-        if (show("Search bar placement", config.searchPlacement)) addButton("Search bar: \${config.searchPlacement}", "Cycle BELOW_DOCK / ABOVE_DOCK / HIDDEN") {
-            val opts = listOf("BELOW_DOCK", "ABOVE_DOCK", "HIDDEN")
-            save(config.copy(searchPlacement = opts[(opts.indexOf(config.searchPlacement) + 1) % opts.size]))
-        }
-        if (show("Drawer sorting", config.drawerSort)) addButton("Drawer sort: \${config.drawerSort}", "Switch alphabetical or recent order") {
-            save(config.copy(drawerSort = if (config.drawerSort == "ALPHA") "RECENT" else "ALPHA"))
-        }
-        if (show("Notification badges", "dots")) addToggle("Notification badges", config.showBadges) { save(config.copy(showBadges = it)) }
-
-        addSection("Gestures & Navigation Diagnostics")
-        if (show("Navigation status", diag.statusLabel)) addButton("Navigation: \${diag.statusLabel}", diag.detail) {
-            Toast.makeText(this, diag.recommendation, Toast.LENGTH_LONG).show()
-        }
-        if (show("Swipe down notifications", "shade")) addToggle("Swipe down opens notifications", config.swipeDownNotifications) { save(config.copy(swipeDownNotifications = it)) }
-        if (show("Double tap lock", "biometric")) addToggle("Double-tap to lock (Shizuku)", config.doubleTapLock) { save(config.copy(doubleTapLock = it)) }
-
-        addSection("Backup, Health & Reset")
-        if (show("Export backup", "json clipboard")) addButton("Export backup JSON", "Copies versioned layout JSON to clipboard") {
-            val json = BackupManager.export(config, "2.0.0-keel")
-            getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Keel backup", json))
-            Toast.makeText(this, "Backup JSON copied.", Toast.LENGTH_SHORT).show()
-        }
-        if (show("Restore backup", "import json")) addButton("Restore backup JSON", "Paste & validate JSON before overwriting") { showImportDialog() }
-        if (show("Health", "setup")) addButton("Open Keel health & help", "Check default home, battery, nav & Shizuku") {
-            startActivity(Intent(this, HealthActivity::class.java))
-        }
-        if (show("Troubleshoot", "oem")) addButton("Open OEM troubleshooting", "Honest restrictions & reversible fixes") {
-            startActivity(Intent(this, TroubleshootActivity::class.java))
-        }
-        if (show("Reset defaults", "wipe")) addButton("Reset layout to defaults", "Clears custom labels, hidden apps & layout") {
-            save(KeelConfig())
-            Toast.makeText(this, "Layout reset to defaults.", Toast.LENGTH_SHORT).show()
-        }
-        addSection("Updates (GitHub Repo)")
-        val configuredRepo = UpdateChecker.getSavedRepo(this)
-        if (show("GitHub repo", configuredRepo.ifEmpty { "single repo" })) {
-            val label = configuredRepo.ifEmpty { "Not set yet — tap to configure" }
-            addButton("Repo: \${label}", "Single owner/repo used for direct APK releases") { showRepoDialog() }
-        }
-        if (show("Check for updates", "apk release download")) {
-            addButton("Check for updates", "Checks your GitHub repo Releases (HTTPS, opt-in only)") { runUpdateCheck() }
-        }
-
-        addSection("About")
-        addInfo("Keel Launcher \${installedVersion()}", "\${profile.manufacturer} \${profile.model} · Android \${profile.release} (API \${profile.sdk})")
-    }
-
-    private fun installedVersion(): String = try {
-        packageManager.getPackageInfo(packageName, 0).versionName ?: "2.0.0-keel"
-    } catch (_: Exception) {
-        "2.0.0-keel"
-    }
-
-    private fun showRepoDialog() {
-        val input = EditText(this).apply {
-            hint = "owner/keel-launcher"
-            setText(UpdateChecker.getSavedRepo(this@KeelSettingsActivity))
-        }
-        AlertDialog.Builder(this)
-            .setTitle("GitHub repo for updates")
-            .setView(input)
-            .setPositiveButton("Save") { _, _ ->
-                val raw = input.text.toString()
-                if (UpdateChecker.saveRepo(this, raw)) {
-                    Toast.makeText(this, "Saved repo.", Toast.LENGTH_SHORT).show()
-                    render()
-                } else {
-                    Toast.makeText(this, "Use owner/repo format (example: alice/keel-launcher).", Toast.LENGTH_LONG).show()
-                }
-            }
-            .setNeutralButton("Clear") { _, _ ->
-                UpdateChecker.clearRepo(this)
-                render()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun runUpdateCheck() {
-        val repo = UpdateChecker.getSavedRepo(this)
-        if (repo.isEmpty()) {
-            showRepoDialog()
-            return
-        }
-        Toast.makeText(this, "Checking \${repo}...", Toast.LENGTH_SHORT).show()
-        val current = installedVersion()
-        thread {
-            val res = UpdateChecker.checkLatest(repo, current)
-            runOnUiThread {
-                val url = res.apkUrl ?: res.releaseUrl
-                if (res.ok && url != null) {
-                    val title = if (res.hasUpdate) "Update available: \${res.releaseName}" else "Latest release: \${res.releaseName}"
-                    AlertDialog.Builder(this)
-                        .setTitle(title)
-                        .setMessage(res.message)
-                        .setPositiveButton("Open APK / Release") { _, _ ->
-                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                        }
-                        .setNegativeButton("Close", null)
-                        .show()
-                } else {
-                    Toast.makeText(this, res.message, Toast.LENGTH_LONG).show()
-                }
-            }
-        }
-    }
-
-    private fun showImportDialog() {
-        val input = EditText(this).apply { hint = "Paste Keel backup JSON" }
-        AlertDialog.Builder(this)
-            .setTitle("Restore backup")
-            .setView(input)
-            .setPositiveButton("Validate & Restore") { _, _ ->
-                val res = BackupManager.validateAndParse(input.text.toString())
-                if (res.ok && res.config != null) save(res.config)
-                Toast.makeText(this, res.message, Toast.LENGTH_LONG).show()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun addSection(title: String) {
-        val tv = TextView(this).apply {
-            text = title
-            setTextColor(getColor(R.color.keel_amber))
-            textSize = 13f
-            setPadding(4, 24, 4, 8)
-        }
-        list.addView(tv)
-    }
-
-    private fun addToggle(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-        val sw = Switch(this).apply {
-            text = title
-            isChecked = checked
-            setTextColor(getColor(R.color.keel_text))
-            setBackgroundResource(R.drawable.bg_card)
-            setPadding(36, 28, 36, 28)
-            setOnCheckedChangeListener { _, v -> onChange(v) }
-        }
-        val lp = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 14 }
-        list.addView(sw, lp)
-    }
-
-    private fun addButton(title: String, subtitle: String, onClick: () -> Unit) {
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.bg_card)
-            setPadding(36, 24, 36, 24)
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { onClick() }
-        }
-        box.addView(TextView(this).apply { text = title; setTextColor(getColor(R.color.keel_text)); textSize = 14f })
-        box.addView(TextView(this).apply { text = subtitle; setTextColor(getColor(R.color.keel_text_dim)); textSize = 12f; setPadding(0, 6, 0, 0) })
-        val lp = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 14 }
-        list.addView(box, lp)
-    }
-
-    private fun addInfo(title: String, subtitle: String) = addButton(title, subtitle) {}
-}
-`;
-
-const ACTIVITY_KEEL_SETTINGS_XML = `<?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/settingsRoot"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@color/keel_ink"
-    android:clipToPadding="false"
-    android:fillViewport="true">
-
-    <LinearLayout
-        android:id="@+id/settingsContent"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="18dp">
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/keel_settings_title"
-            android:textColor="@color/keel_amber"
-            android:textSize="26sp"
-            android:textStyle="bold" />
-
-        <EditText
-            android:id="@+id/settingsSearch"
-            android:layout_width="match_parent"
-            android:layout_height="46dp"
-            android:layout_marginTop="12dp"
-            android:background="@drawable/bg_search_pill"
-            android:hint="Search settings"
-            android:importantForAutofill="no"
-            android:inputType="text"
-            android:maxLines="1"
-            android:paddingHorizontal="16dp"
-            android:textColor="@color/keel_text"
-            android:textColorHint="@color/keel_text_dim"
-            android:textSize="14sp" />
-
-        <LinearLayout
-            android:id="@+id/settingsList"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:orientation="vertical" />
-    </LinearLayout>
-</ScrollView>
-`;
-
-const NAVIGATION_DIAGNOSTICS_TEST_KT = `package dev.keel.launcher.core.compat
-
-import org.junit.Assert.assertEquals
-import org.junit.Test
-
-class NavigationDiagnosticsTest {
-    @Test fun hyperOsGestureModeIsHonestlyReportedOemRestricted() {
-        val report = NavigationDiagnostics.evaluate(OemFamily.HYPEROS, systemNavMode = 2)
-        assertEquals(NavCompatStatus.OEM_RESTRICTED, report.status)
-    }
-
-    @Test fun threeButtonModeIsAlwaysButtonMode() {
-        val report = NavigationDiagnostics.evaluate(OemFamily.HYPEROS, systemNavMode = 0)
-        assertEquals(NavCompatStatus.BUTTON_MODE, report.status)
-    }
-
-    @Test fun aospGestureModeIsSupported() {
-        val report = NavigationDiagnostics.evaluate(OemFamily.AOSP, systemNavMode = 2)
-        assertEquals(NavCompatStatus.SUPPORTED, report.status)
-    }
-}
-`;
-
-const BACKUP_MANAGER_TEST_KT = `package dev.keel.launcher.core.healer
-
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
-
-class BackupManagerTest {
-    @Test fun exportsAndRestoresVersionedBackup() {
-        val original = KeelConfig(dock = listOf("a.b", "c.d"), themeMode = "AMOLED", iconShape = "CIRCLE")
-        val exported = BackupManager.export(original, "2.0.0-keel")
-        val restored = BackupManager.validateAndParse(exported)
-        assertTrue(restored.ok)
-        assertEquals(original, restored.config)
-    }
-
-    @Test fun rejectsCorruptJsonWithoutCrashing() {
-        val res = BackupManager.validateAndParse("{broken-json")
-        assertFalse(res.ok)
-    }
-
-    @Test fun rejectsUnknownBackupSchemaVersion() {
-        val res = BackupManager.validateAndParse("""{"keelBackupVersion":99,"config":{"v":2,"dock":[]}}""")
-        assertFalse(res.ok)
-    }
-}
-`;
-
-const UPDATE_CHECKER_KT = `package dev.keel.launcher.core.update
-
-import android.content.Context
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
-
-data class UpdateCheckResult(
-    val ok: Boolean,
-    val hasUpdate: Boolean,
-    val releaseName: String,
-    val apkUrl: String?,
-    val releaseUrl: String?,
-    val message: String,
-)
-
-/** Opt-in single-repo GitHub Releases checker with strict owner/repo validation. */
-object UpdateChecker {
-    private const val PREFS = "keel_updater"
-    private const val KEY_REPO = "github_repo"
-    const val DEFAULT_REPO = "__DEFAULT_KEEL_REPO__"
-    private val REPO_PATTERN = Regex("^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
-    private val VERSION_PART = Regex("[^0-9]")
-
-    fun normalizeRepo(raw: String): String? {
-        val cleaned = raw.trim()
-            .removePrefix("https://github.com/")
-            .removePrefix("http://github.com/")
-            .removePrefix("github.com/")
-            .removeSuffix(".git")
-            .trim('/')
-        return if (REPO_PATTERN.matches(cleaned)) cleaned else null
-    }
-
-    fun getSavedRepo(ctx: Context): String {
-        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val saved = prefs.getString(KEY_REPO, null)
-        return normalizeRepo(saved ?: DEFAULT_REPO) ?: ""
-    }
-
-    fun saveRepo(ctx: Context, raw: String): Boolean {
-        val normalized = normalizeRepo(raw) ?: return false
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_REPO, normalized).apply()
-        return true
-    }
-
-    fun clearRepo(ctx: Context) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_REPO, "").apply()
-    }
-
-    /** Returns true when latestTag is strictly newer than currentVersion (semver digits). */
-    fun isNewerVersion(currentVersion: String, latestTag: String): Boolean {
-        val cur = parseParts(currentVersion)
-        val lat = parseParts(latestTag)
-        if (cur.isEmpty() || lat.isEmpty()) return false
-        val len = maxOf(cur.size, lat.size)
-        for (i in 0 until len) {
-            val a = cur.getOrElse(i) { 0 }
-            val b = lat.getOrElse(i) { 0 }
-            if (b != a) return b > a
-        }
-        return false
-    }
-
-    private fun parseParts(raw: String): List<Int> {
-        val core = raw.trim().removePrefix("v").removePrefix("V").split("-", " ").firstOrNull() ?: return emptyList()
-        return core.split(".").mapNotNull { it.replace(VERSION_PART, "").toIntOrNull() }
-    }
-
-    fun parseReleaseJson(jsonText: String, currentVersion: String): UpdateCheckResult = try {
-        val obj = JSONObject(jsonText)
-        val tag = obj.optString("tag_name", "").trim()
-        val name = obj.optString("name", tag.ifEmpty { "latest" }).trim()
-        val htmlUrl = obj.optString("html_url", "").takeIf { it.startsWith("https://github.com/") }
-        val published = obj.optString("published_at", "").take(10)
-        var apkUrl: String? = null
-        val assets = obj.optJSONArray("assets")
-        if (assets != null) {
-            for (i in 0 until assets.length()) {
-                val asset = assets.optJSONObject(i) ?: continue
-                val assetName = asset.optString("name", "")
-                val dl = asset.optString("browser_download_url", "")
-                if (assetName.endsWith(".apk", ignoreCase = true) && dl.startsWith("https://github.com/")) {
-                    apkUrl = dl
-                    break
-                }
-            }
-        }
-        val semverNewer = isNewerVersion(currentVersion, tag) || isNewerVersion(currentVersion, name)
-        val rolling = tag.equals("latest", ignoreCase = true)
-        val msg = when {
-            semverNewer -> "New version \${name} is ready (\${published.ifEmpty { "GitHub Release" }})."
-            rolling -> "Rolling release \${name} published \${published.ifEmpty { "recently" }}. Tap to download the latest build."
-            else -> "You are on \${currentVersion}. Latest release is \${name}."
-        }
-        UpdateCheckResult(
-            ok = true,
-            hasUpdate = semverNewer || rolling,
-            releaseName = name,
-            apkUrl = apkUrl,
-            releaseUrl = htmlUrl,
-            message = msg,
-        )
-    } catch (e: Exception) {
-        UpdateCheckResult(false, false, "", null, null, "Could not parse GitHub release response.")
-    }
-
-    fun checkLatest(repoSlug: String, currentVersion: String): UpdateCheckResult {
-        val slug = normalizeRepo(repoSlug)
-            ?: return UpdateCheckResult(false, false, "", null, null, "Invalid repo. Use owner/repo format.")
-        var conn: HttpURLConnection? = null
-        return try {
-            val endpoint = URL("https://api.github.com/repos/\${slug}/releases/latest")
-            conn = (endpoint.openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 8000
-                readTimeout = 8000
-                setRequestProperty("Accept", "application/vnd.github+json")
-                setRequestProperty("User-Agent", "KeelLauncher/\${currentVersion}")
-            }
-            val code = conn.responseCode
-            if (code !in 200..299) {
-                val hint = if (code == 404) "No GitHub Release published yet in \${slug}." else "GitHub returned HTTP \${code}."
-                return UpdateCheckResult(false, false, "", null, "https://github.com/\${slug}/releases", hint)
-            }
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            parseReleaseJson(body, currentVersion)
-        } catch (e: Exception) {
-            UpdateCheckResult(false, false, "", null, "https://github.com/\${slug}/releases", "Network check failed: \${e.javaClass.simpleName}")
-        } finally {
-            conn?.disconnect()
-        }
-    }
-}
-`;
-
-const UPDATE_CHECKER_TEST_KT = `package dev.keel.launcher.core.update
-
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
-
-class UpdateCheckerTest {
-    @Test fun normalizesValidGithubReposAndRejectsInjection() {
-        assertEquals("alice/keel-launcher", UpdateChecker.normalizeRepo("https://github.com/alice/keel-launcher.git"))
-        assertEquals("alice/keel-launcher", UpdateChecker.normalizeRepo("alice/keel-launcher/"))
-        assertNull(UpdateChecker.normalizeRepo("https://evil.example/alice/keel"))
-        assertNull(UpdateChecker.normalizeRepo("alice/../../etc"))
-        assertNull(UpdateChecker.normalizeRepo("just-a-name"))
-    }
-
-    @Test fun comparesSemanticVersionsSafely() {
-        assertTrue(UpdateChecker.isNewerVersion("2.0.0-keel", "v2.1.0-keel"))
-        assertTrue(UpdateChecker.isNewerVersion("2.0.0", "2.0.1"))
-        assertFalse(UpdateChecker.isNewerVersion("2.0.0-keel", "2.0.0-keel"))
-        assertFalse(UpdateChecker.isNewerVersion("2.1.0", "v2.0.9"))
-    }
-
-    @Test fun parsesLatestReleaseAndSelectsHttpsApkAsset() {
-        val sample = """{
-            "tag_name": "v2.1.0-keel",
-            "name": "Keel 2.1.0",
-            "published_at": "2026-12-20T01:00:00Z",
-            "html_url": "https://github.com/alice/keel-launcher/releases/tag/v2.1.0-keel",
-            "assets": [
-                {"name": "checksum.txt", "browser_download_url": "https://github.com/alice/keel-launcher/releases/download/v2.1.0/checksum.txt"},
-                {"name": "app-debug.apk", "browser_download_url": "https://github.com/alice/keel-launcher/releases/download/v2.1.0/app-debug.apk"}
-            ]
-        }"""
-        val res = UpdateChecker.parseReleaseJson(sample, "2.0.0-keel")
-        assertTrue(res.ok)
-        assertTrue(res.hasUpdate)
-        assertEquals("https://github.com/alice/keel-launcher/releases/download/v2.1.0/app-debug.apk", res.apkUrl)
-    }
-}
-`;
 
 export function normalizeGithubRepoSlug(raw?: string): string {
   if (!raw) return '';
@@ -4407,99 +154,843 @@ export function normalizeGithubRepoSlug(raw?: string): string {
   return /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(cleaned) ? cleaned : '';
 }
 
+const RAW_PROJECT_FILES: ProjectFile[] = [
+  {
+    "path": ".github/copilot-instructions.md",
+    "group": "ci",
+    "language": "markdown",
+    "status": "updated",
+    "summary": "Synced CI instructions",
+    "content": "Follow AGENTS.md and docs/ARCHITECTURE.md in this repo.\nKey rules: Kotlin + Views, smallest possible change, no network,\nfiles under 300 lines, never crash on bad data, add a unit test for every fix,\nCI (gradle testDebugUnitTest assembleDebug) must stay green.\n"
+  },
+  {
+    "path": ".github/workflows/build.yml",
+    "group": "ci",
+    "language": "yaml",
+    "status": "fixed",
+    "summary": "Builds APK, runs tests & updates rolling Latest GitHub Release",
+    "content": "name: build\non:\n  push:\n  pull_request:\n  workflow_dispatch:\n\npermissions:\n  contents: write\n\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-java@v4\n        with:\n          distribution: temurin\n          java-version: 17\n      - uses: gradle/actions/setup-gradle@v4\n        with:\n          gradle-version: \"8.9\"\n      - name: Test and build debug APK\n        run: gradle --no-daemon testDebugUnitTest assembleDebug\n      - name: Copy APK with clear release filename\n        run: cp app/build/outputs/apk/debug/app-debug.apk KeelLauncher-debug.apk\n      - uses: actions/upload-artifact@v4\n        with:\n          name: keel-debug-apk\n          path: KeelLauncher-debug.apk\n      - name: Update single-repo Latest Release APK\n        if: (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')) || github.event_name == 'workflow_dispatch'\n        uses: softprops/action-gh-release@v2\n        with:\n          tag_name: latest\n          name: \"Keel Launcher 3.0.0-keel (build ${{ github.run_number }})\"\n          body: \"Direct APK build from commit ${{ github.sha }}. Download KeelLauncher-debug.apk and install over your existing Keel Launcher.\"\n          make_latest: \"true\"\n          files: KeelLauncher-debug.apk\n"
+  },
+  {
+    "path": ".gitignore",
+    "group": "root",
+    "language": "text",
+    "status": "updated",
+    "summary": "Android Gradle & Node gitignore",
+    "content": "node_modules/\nbuild/\ndist/\ncoverage/\n.DS_Store\n*.log\n.env*\n!.env.example\n.gradle/\nlocal.properties\n*.iml\n.idea/\ncaptures/\n*.apk\n*.aab\n*.jks\n*.keystore\n\n"
+  },
+  {
+    "path": "AGENTS.md",
+    "group": "docs",
+    "language": "markdown",
+    "status": "fixed",
+    "summary": "Repository conventions & Shizuku note",
+    "content": "# AGENTS.md: rules for Keel\n\nProject: **Keel**, an Android launcher. Kotlin + plain Views (no Compose in core).\nGoal: small, stable, self-healing, works on restricted OEM phones (Xiaomi HyperOS first).\nTest device: Redmi Note 13 Pro 4G, HyperOS 3 (Android 15). minSdk 26.\n\n## Hard rules\n1. Read `docs/ARCHITECTURE.md` first. Do not change the structure without asking.\n2. Smallest change that works. No refactors, no drive-by edits.\n3. No new dependency without owner approval. Current: core-ktx, recyclerview, shizuku api/provider.\n4. Files under 300 lines, functions under 40. One job per file.\n5. Never crash on bad data: validate, fall back, continue. No `!!` on external data.\n6. Pure logic goes in plain Kotlin classes with unit tests. Android code stays thin.\n7. Every bug fix adds a unit test or a written repro.\n8. No network, analytics, or ads. Ever.\n9. No new permission without a written reason in the PR.\n10. \"Done\" means CI is green (testDebugUnitTest + assembleDebug).\n\n## Bug reports\nOpen Keel > long-press home > Health & help > \"Copy debug report\", paste it first.\n"
+  },
+  {
+    "path": "README.md",
+    "group": "docs",
+    "language": "markdown",
+    "status": "updated",
+    "summary": "v3.0.0-keel feature guide & single-repo APK release steps",
+    "content": "# Keel: Stay steady (`v3.0.0-keel`)\n\nA full-featured, stable, self-healing Android launcher built to handle restricted OEM phones (Xiaomi HyperOS first) with optional Shizuku-powered repairs and rollbacks.\n\n## What's included in `v3.0.0-keel`\n- **Multi-page Home Screen**: horizontal `ViewPager`, edit-mode toolbar, custom grid dimensions, margins, spacing, infinite scroll, default page, workspace lock, presets (`Pixel Clean`, `Minimal AMOLED`, `Power Grid 5×6`, `Liquid Glass`, `High Contrast`).\n- **Native Widgets & Folders**: real Android `AppWidgetHost` picker/resize/move/remove + 2×2 preview folders with custom colors, styles, grid columns, rename, and delete.\n- **Icon Engine & Per-App Customization**: third-party icon packs (`appfilter.xml`), custom image imports, adaptive icon shapes (Circle/Squircle/Rounded/Square/Teardrop), monochrome/themed filters, per-app rename, icon size, hide individual label, category override, favorite, and hide.\n- **Dock & Advanced Drawer**: dock height/width/columns/radius/styles (`Glass`, `AMOLED`, `Frosted`, `Transparent`), automatic + manual app categories, `A–Z` / `Recently Installed` / `Recently Used` sorting, opacity/blur/animations, search history, instant calculator, and HTTPS web search providers.\n- **7 Themes, Gestures, Badges & v3 Backup**: Material You (API 31+), Liquid Glass, AMOLED, Frosted, Monochrome, Pixel, Adaptive; 7 configurable gestures with haptics; customizable badge colors/size/position; 16-section searchable Settings; SAF file Backup/Restore with preview.\n\n## Get the APK (no Android Studio needed)\n1. Connect or push this folder to your single GitHub repo (e.g. `username/keel-launcher`).\n2. On every push to `main` or `master`, GitHub Actions runs unit tests, builds the APK, and updates the single **Latest** release (`https://github.com/<owner>/<repo>/releases/latest`).\n3. Download `KeelLauncher-debug.apk` and install it over your existing Keel app (allow \"Install unknown apps\").\n4. In **Keel > Settings > Updates (GitHub Repo)**, enter `owner/repo` once (pre-filled if configured before export) and tap **Check for updates** anytime.\n5. Open **Keel**, tap **Set Keel as home app**, and walk through **Health & help**. Optional: start **Shizuku** (Wireless Debugging or ADB) and tap **Grant Shizuku** for one-tap fixes with rollback support.\n\n## What Shizuku unlocks (no root)\n- Assign default HOME role (`cmd role add-role-holder`)\n- Grant `WRITE_SECURE_SETTINGS` once so self-healing survives reboots\n- Whitelist Keel from Doze and set active standby bucket\n- Normalize animation scales to `0.5x` (prevents Recents glitches)\n- Lift Android 12–15 phantom process killer cap\n- Allow background activity/overlay & Xiaomi custom AppOps (10008/10021)\n- Expand notification shade on swipe-down & lock screen via keyevent 223 (keeps biometrics)\n- Apply HyperOS/MIUI navigation workaround (immersive nav bar + gesture pill hide)\n\n## Honest OEM note\nNo non-root app can rewrite proprietary `com.miui.home` SystemUI recents animations on HyperOS 2/3. Shizuku hides the bulky nav bar and enables edge-gesture helpers cleanly; if Xiaomi resets autostart after a reboot, re-open **Health & help** to re-apply or copy the debug report.\n\n## Build locally\n```sh\ngradle --no-daemon testDebugUnitTest assembleDebug\n```\n"
+  },
+  {
+    "path": "app/build.gradle.kts",
+    "group": "app",
+    "language": "gradle",
+    "status": "updated",
+    "summary": "v3.0.0-keel (versionCode 4) + Shizuku + org.json test dep",
+    "content": "plugins {\n    id(\"com.android.application\")\n    id(\"org.jetbrains.kotlin.android\")\n}\n\nandroid {\n    namespace = \"dev.keel.launcher\"\n    compileSdk = 35\n\n    defaultConfig {\n        applicationId = \"dev.keel.launcher\"\n        minSdk = 26\n        targetSdk = 35\n        versionCode = 4\n        versionName = \"3.0.0-keel\"\n    }\n\n    buildTypes {\n        release {\n            isMinifyEnabled = true\n            proguardFiles(\n                getDefaultProguardFile(\"proguard-android-optimize.txt\"),\n                \"proguard-rules.pro\",\n            )\n        }\n    }\n\n    compileOptions {\n        sourceCompatibility = JavaVersion.VERSION_17\n        targetCompatibility = JavaVersion.VERSION_17\n    }\n\n    kotlinOptions {\n        jvmTarget = \"17\"\n    }\n\n    testOptions {\n        unitTests.isReturnDefaultValues = true\n    }\n}\n\ndependencies {\n    implementation(\"androidx.core:core-ktx:1.15.0\")\n    implementation(\"androidx.recyclerview:recyclerview:1.3.2\")\n    implementation(\"dev.rikka.shizuku:api:13.1.5\")\n    implementation(\"dev.rikka.shizuku:provider:13.1.5\")\n    testImplementation(\"junit:junit:4.13.2\")\n    testImplementation(\"org.json:json:20240303\")\n}\n"
+  },
+  {
+    "path": "app/proguard-rules.pro",
+    "group": "app",
+    "language": "text",
+    "status": "updated",
+    "summary": "Keeps Shizuku binder classes on release builds",
+    "content": "# Keep Shizuku binder & provider classes\n-keep class rikka.shizuku.** { *; }\n-keep interface rikka.shizuku.** { *; }\n-dontwarn rikka.shizuku.**\n"
+  },
+  {
+    "path": "app/src/main/AndroidManifest.xml",
+    "group": "app",
+    "language": "xml",
+    "status": "updated",
+    "summary": "HOME launcher, icon pack queries, widgets, BadgeListener & ShizukuProvider",
+    "content": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n\n    <!-- Required so a launcher can list installed apps on Android 11+ -->\n    <uses-permission android:name=\"android.permission.QUERY_ALL_PACKAGES\" />\n    <!-- Allows optional swipe-down notification shade fallback -->\n    <uses-permission android:name=\"android.permission.EXPAND_STATUS_BAR\" />\n    <!-- Allows Uninstall action from app long-press menu -->\n    <uses-permission android:name=\"android.permission.REQUEST_DELETE_PACKAGES\" />\n    <!-- Opt-in only: checks your configured GitHub repo Releases when you tap Check for updates -->\n    <uses-permission android:name=\"android.permission.INTERNET\" />\n    <!-- Optional privileged permission granted once by user via Shizuku/ADB -->\n    <uses-permission\n        android:name=\"android.permission.WRITE_SECURE_SETTINGS\"\n        tools:ignore=\"ProtectedPermissions\"\n        xmlns:tools=\"http://schemas.android.com/tools\" />\n\n    <queries>\n        <intent>\n            <action android:name=\"android.intent.action.MAIN\" />\n            <category android:name=\"android.intent.category.LAUNCHER\" />\n        </intent>\n        <package android:name=\"moe.shizuku.privileged.api\" />\n        <intent>\n            <action android:name=\"org.adw.launcher.THEMES\" />\n        </intent>\n        <intent>\n            <action android:name=\"com.novalauncher.THEME\" />\n        </intent>\n        <intent>\n            <action android:name=\"com.gau.go.launcherex.theme\" />\n        </intent>\n    </queries>\n\n    <application\n        android:name=\".KeelApp\"\n        android:allowBackup=\"false\"\n        android:enableOnBackInvokedCallback=\"true\"\n        android:icon=\"@mipmap/ic_launcher\"\n        android:label=\"@string/app_name\"\n        android:roundIcon=\"@mipmap/ic_launcher_round\"\n        android:supportsRtl=\"true\"\n        android:theme=\"@style/Theme.Keel\">\n\n        <activity\n            android:name=\".home.HomeActivity\"\n            android:clearTaskOnLaunch=\"true\"\n            android:exported=\"true\"\n            android:launchMode=\"singleTask\"\n            android:resumeWhilePausing=\"true\"\n            android:stateNotNeeded=\"true\"\n            android:theme=\"@style/Theme.Keel.Home\"\n            android:windowSoftInputMode=\"adjustResize\">\n            <intent-filter>\n                <action android:name=\"android.intent.action.MAIN\" />\n                <category android:name=\"android.intent.category.HOME\" />\n                <category android:name=\"android.intent.category.DEFAULT\" />\n            </intent-filter>\n        </activity>\n\n        <activity\n            android:name=\".health.HealthActivity\"\n            android:exported=\"true\"\n            android:label=\"@string/health_title\">\n            <intent-filter>\n                <action android:name=\"android.intent.action.MAIN\" />\n                <category android:name=\"android.intent.category.LAUNCHER\" />\n            </intent-filter>\n        </activity>\n\n        <activity\n            android:name=\".health.TroubleshootActivity\"\n            android:exported=\"false\"\n            android:label=\"@string/troubleshoot_title\" />\n\n        <activity\n            android:name=\".settings.HomeSettingsActivity\"\n            android:exported=\"false\"\n            android:label=\"@string/home_settings_title\" />\n\n        <activity\n            android:name=\".settings.KeelSettingsActivity\"\n            android:exported=\"false\"\n            android:label=\"@string/keel_settings_title\" />\n\n        <service\n            android:name=\".core.notifications.BadgeListenerService\"\n            android:exported=\"true\"\n            android:permission=\"android.permission.BIND_NOTIFICATION_LISTENER_SERVICE\">\n            <intent-filter>\n                <action android:name=\"android.service.notification.NotificationListenerService\" />\n            </intent-filter>\n        </service>\n\n        <provider\n            android:name=\"rikka.shizuku.ShizukuProvider\"\n            android:authorities=\"${applicationId}.shizuku\"\n            android:enabled=\"true\"\n            android:exported=\"true\"\n            android:multiprocess=\"false\"\n            android:permission=\"android.permission.INTERACT_ACROSS_USERS_FULL\" />\n    </application>\n</manifest>\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/KeelApp.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "Kotlin module: KeelApp",
+    "content": "package dev.keel.launcher\n\nimport android.app.Application\nimport dev.keel.launcher.core.healer.CrashGuard\nimport dev.keel.launcher.core.shizuku.ShizukuBridge\n\nclass KeelApp : Application() {\n    lateinit var crashGuard: CrashGuard\n        private set\n\n    override fun onCreate() {\n        super.onCreate()\n        crashGuard = CrashGuard(this).also { it.install() }\n        ShizukuBridge.init()\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/core/apps/AppCategories.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "new",
+    "summary": "Auto/manual app categorization & local launch tracker for Recently Used",
+    "content": "package dev.keel.launcher.core.apps\n\nimport android.content.Context\n\n/** Real automatic & manual app categorizer plus launch-count tracker for Recently Used sorting. */\nobject AppCategories {\n    val ALL_TABS = listOf(\"All\", \"Favorites\", \"Recent\", \"Social\", \"Media\", \"Tools\", \"Games\", \"Finance\", \"Work\")\n    val MANUAL_CATEGORIES = listOf(\"Social\", \"Media\", \"Tools\", \"Games\", \"Finance\", \"Work\", \"System\")\n    private const val PREFS_USAGE = \"keel_launch_history\"\n\n    fun classify(pkg: String, label: String, overrides: Map<String, String> = emptyMap()): String {\n        overrides[pkg]?.takeIf { it.isNotBlank() }?.let { return it }\n        val s = \"${pkg.lowercase()} ${label.lowercase()}\"\n        return when {\n            listOf(\"whatsapp\", \"telegram\", \"discord\", \"instagram\", \"facebook\", \"snap\", \"twitter\", \"reddit\", \"signal\", \"messenger\", \"chat\", \"sms\", \"mms\", \"dialer\", \"phone\", \"contacts\").any { s.contains(it) } -> \"Social\"\n            listOf(\"music\", \"spotify\", \"youtube\", \"video\", \"camera\", \"gallery\", \"photo\", \"netflix\", \"podcast\", \"vlc\", \"audio\", \"media\", \"plex\", \"capcut\").any { s.contains(it) } -> \"Media\"\n            listOf(\"game\", \"playgames\", \"clash\", \"pubg\", \"roblox\", \"minecraft\", \"steam\", \"epic\", \"chess\").any { s.contains(it) } -> \"Games\"\n            listOf(\"bank\", \"pay\", \"wallet\", \"binance\", \"crypto\", \"easypaisa\", \"jazzcash\", \"finance\", \"cash\", \"wise\", \"revolut\").any { s.contains(it) } -> \"Finance\"\n            listOf(\"mail\", \"gmail\", \"docs\", \"sheets\", \"drive\", \"notion\", \"slack\", \"teams\", \"zoom\", \"calendar\", \"notes\", \"office\", \"pdf\", \"obsidian\").any { s.contains(it) } -> \"Work\"\n            else -> \"Tools\"\n        }\n    }\n\n    fun recordLaunch(ctx: Context, pkg: String) {\n        val prefs = ctx.getSharedPreferences(PREFS_USAGE, Context.MODE_PRIVATE)\n        val count = prefs.getInt(\"c:$pkg\", 0) + 1\n        prefs.edit().putLong(\"t:$pkg\", System.currentTimeMillis()).putInt(\"c:$pkg\", count).apply()\n    }\n\n    fun lastLaunchedAt(ctx: Context, pkg: String): Long =\n        ctx.getSharedPreferences(PREFS_USAGE, Context.MODE_PRIVATE).getLong(\"t:$pkg\", 0L)\n\n    fun launchCount(ctx: Context, pkg: String): Int =\n        ctx.getSharedPreferences(PREFS_USAGE, Context.MODE_PRIVATE).getInt(\"c:$pkg\", 0)\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/core/compat/DeviceProfile.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "Kotlin module: DeviceProfile",
+    "content": "package dev.keel.launcher.core.compat\n\nimport android.os.Build\n\n/** Detects phone family and ROM version to select compatible Shizuku & Intent fixes. */\ndata class DeviceProfile(\n    val manufacturer: String,\n    val model: String,\n    val sdk: Int,\n    val release: String,\n    val family: OemFamily,\n    val romVersion: String?,\n) {\n    val xiaomiFamily: Boolean get() = family == OemFamily.HYPEROS || family == OemFamily.MIUI\n    val needsNavWorkaround: Boolean\n        get() = family in setOf(\n            OemFamily.HYPEROS,\n            OemFamily.MIUI,\n            OemFamily.COLOROS,\n            OemFamily.ORIGINOS,\n            OemFamily.OXYGENOS,\n            OemFamily.REALMEUI,\n            OemFamily.MAGICOS,\n            OemFamily.HARMONYOS,\n        )\n\n    fun romLabel(): String = \"$family${romVersion?.let { \" $it\" } ?: \"\"}\"\n\n    fun summary(): String = buildString {\n        appendLine(\"Device: $manufacturer $model\")\n        appendLine(\"Android $release (API $sdk)\")\n        appendLine(\"ROM: $family${romVersion?.let { \" ($it)\" } ?: \"\"}\")\n        append(\"Navigation limit: ${if (needsNavWorkaround) \"OEM restricted — button mode recommended\" else \"Standard Android\"}\")\n    }\n\n    companion object {\n        fun detect(): DeviceProfile {\n            val brand = \"${Build.MANUFACTURER} ${Build.BRAND}\".lowercase()\n            val hyperOs = sysProp(\"ro.mi.os.version.name\")\n            val miui = sysProp(\"ro.miui.ui.version.name\")\n            val oneUi = sysProp(\"ro.build.version.oneui\")\n            val colorOs = sysProp(\"ro.build.version.oplusrom\")\n            val originOs = sysProp(\"ro.vivo.os.version\")\n            val magicOs = sysProp(\"ro.build.version.magic\")\n            val emui = sysProp(\"ro.build.version.emui\")\n\n            val (family, version) = when {\n                hyperOs != null -> OemFamily.HYPEROS to hyperOs\n                miui != null || brand.contains(\"xiaomi\") || brand.contains(\"redmi\") || brand.contains(\"poco\") ->\n                    OemFamily.MIUI to miui\n                oneUi != null || brand.contains(\"samsung\") -> OemFamily.ONEUI to oneUi\n                brand.contains(\"oneplus\") -> OemFamily.OXYGENOS to colorOs\n                brand.contains(\"realme\") -> OemFamily.REALMEUI to colorOs\n                colorOs != null || brand.contains(\"oppo\") -> OemFamily.COLOROS to colorOs\n                originOs != null || brand.contains(\"vivo\") || brand.contains(\"iqoo\") ->\n                    OemFamily.ORIGINOS to originOs\n                magicOs != null || brand.contains(\"honor\") -> OemFamily.MAGICOS to magicOs\n                emui != null || brand.contains(\"huawei\") -> OemFamily.HARMONYOS to emui\n                brand.contains(\"nothing\") -> OemFamily.NOTHINGOS to null\n                else -> OemFamily.AOSP to null\n            }\n\n            return DeviceProfile(\n                manufacturer = Build.MANUFACTURER,\n                model = Build.MODEL,\n                sdk = Build.VERSION.SDK_INT,\n                release = Build.VERSION.RELEASE,\n                family = family,\n                romVersion = version,\n            )\n        }\n\n        private fun sysProp(key: String): String? = try {\n            val cls = Class.forName(\"android.os.SystemProperties\")\n            (cls.getMethod(\"get\", String::class.java).invoke(null, key) as? String)\n                ?.takeIf { it.isNotBlank() }\n        } catch (_: Throwable) {\n            null\n        }\n    }\n}\n\nenum class OemFamily {\n    HYPEROS,\n    MIUI,\n    ONEUI,\n    COLOROS,\n    ORIGINOS,\n    OXYGENOS,\n    REALMEUI,\n    MAGICOS,\n    HARMONYOS,\n    NOTHINGOS,\n    AOSP,\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/core/compat/NavigationDiagnostics.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "Kotlin module: NavigationDiagnostics",
+    "content": "package dev.keel.launcher.core.compat\n\nimport android.content.Context\nimport android.provider.Settings\n\nenum class NavCompatStatus(val label: String) {\n    SUPPORTED(\"SUPPORTED\"),\n    LIMITED(\"LIMITED\"),\n    OEM_RESTRICTED(\"OEM RESTRICTED\"),\n    UNKNOWN(\"UNKNOWN\"),\n    BUTTON_MODE(\"BUTTON MODE\"),\n}\n\ndata class NavigationReport(\n    val status: NavCompatStatus,\n    val statusLabel: String,\n    val systemNavMode: Int,\n    val detail: String,\n    val recommendation: String,\n)\n\n/** Honest 5-state navigation compatibility inspector. Never fakes gestures. */\nobject NavigationDiagnostics {\n    fun evaluate(family: OemFamily, systemNavMode: Int): NavigationReport {\n        if (systemNavMode == 0) {\n            return NavigationReport(\n                status = NavCompatStatus.BUTTON_MODE,\n                statusLabel = NavCompatStatus.BUTTON_MODE.label,\n                systemNavMode = systemNavMode,\n                detail = \"3-button system navigation is active and fully reliable with Keel.\",\n                recommendation = \"Recommended on HyperOS/MIUI. Keep system buttons visible.\",\n            )\n        }\n        return when (family) {\n            OemFamily.HYPEROS, OemFamily.MIUI -> NavigationReport(\n                status = NavCompatStatus.OEM_RESTRICTED,\n                statusLabel = NavCompatStatus.OEM_RESTRICTED.label,\n                systemNavMode = systemNavMode,\n                detail = \"Xiaomi couples full-screen gesture recents to com.miui.home. No non-root app can safely replace them.\",\n                recommendation = \"Switch System navigation to Buttons, or keep stock launcher for native gestures.\",\n            )\n            OemFamily.COLOROS, OemFamily.ORIGINOS, OemFamily.OXYGENOS,\n            OemFamily.REALMEUI, OemFamily.MAGICOS, OemFamily.HARMONYOS -> NavigationReport(\n                status = NavCompatStatus.LIMITED,\n                statusLabel = NavCompatStatus.LIMITED.label,\n                systemNavMode = systemNavMode,\n                detail = \"Gestures work with occasional QuickStep transition lag on third-party launchers.\",\n                recommendation = \"Normalize animations to 0.5x or use 3-button mode for zero delay.\",\n            )\n            OemFamily.AOSP, OemFamily.NOTHINGOS, OemFamily.ONEUI -> NavigationReport(\n                status = NavCompatStatus.SUPPORTED,\n                statusLabel = NavCompatStatus.SUPPORTED.label,\n                systemNavMode = systemNavMode,\n                detail = \"Native Android gesture navigation works with Keel.\",\n                recommendation = \"Keep Keel set as default Home role.\",\n            )\n        }\n    }\n\n    fun inspect(ctx: Context, profile: DeviceProfile): NavigationReport {\n        val mode = try {\n            Settings.Secure.getInt(ctx.contentResolver, \"navigation_mode\", -1)\n        } catch (_: Exception) {\n            -1\n        }\n        if (mode < 0) {\n            return NavigationReport(\n                status = NavCompatStatus.UNKNOWN,\n                statusLabel = NavCompatStatus.UNKNOWN.label,\n                systemNavMode = mode,\n                detail = \"Could not read Android navigation_mode setting on this build.\",\n                recommendation = \"Check Settings > System navigation manually.\",\n            )\n        }\n        return evaluate(profile.family, mode)\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/core/compat/OemFixCatalog.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "Kotlin module: OemFixCatalog",
+    "content": "package dev.keel.launcher.core.compat\n\nimport dev.keel.launcher.core.shizuku.ShizukuCommandId\n\ndata class OemFixRule(\n    val id: String,\n    val title: String,\n    val detail: String,\n    val commandId: ShizukuCommandId,\n    val families: Set<OemFamily>?, // null = all devices\n)\n\n/** Pure catalog mapping OEM families to safe, reversible Shizuku command IDs. */\nobject OemFixCatalog {\n    val all: List<OemFixRule> = listOf(\n        OemFixRule(\n            id = \"role_home\",\n            title = \"Force default HOME role\",\n            detail = \"Assigns android.app.role.HOME to Keel directly via RoleManager.\",\n            commandId = ShizukuCommandId.SET_HOME_ROLE,\n            families = null,\n        ),\n        OemFixRule(\n            id = \"secure_settings\",\n            title = \"Grant WRITE_SECURE_SETTINGS\",\n            detail = \"One-time grant so Keel self-heals animations and gestures after reboot.\",\n            commandId = ShizukuCommandId.GRANT_SECURE_SETTINGS,\n            families = null,\n        ),\n        OemFixRule(\n            id = \"doze_exempt\",\n            title = \"Exempt from Doze & battery kill\",\n            detail = \"Adds Keel to DeviceIdle whitelist and sets active standby bucket.\",\n            commandId = ShizukuCommandId.EXEMPT_DOZE,\n            families = null,\n        ),\n        OemFixRule(\n            id = \"anim_half\",\n            title = \"Normalize animations to 0.5x\",\n            detail = \"Avoids Recents glitches caused by 0x animation scale.\",\n            commandId = ShizukuCommandId.SET_ANIMATION_HALF,\n            families = null,\n        ),\n        OemFixRule(\n            id = \"phantom_procs\",\n            title = \"Lift phantom process killer\",\n            detail = \"Prevents Android 12–15 from killing helper processes after 32 instances.\",\n            commandId = ShizukuCommandId.DISABLE_PHANTOM_KILLER,\n            families = null,\n        ),\n        OemFixRule(\n            id = \"hyperos_nav\",\n            title = \"Keep 3-button nav bar safe\",\n            detail = \"Clears broken immersive/hidden nav flags so HyperOS navigation stays usable.\",\n            commandId = ShizukuCommandId.HYPEROS_NAV_BRIDGE,\n            families = setOf(OemFamily.HYPEROS, OemFamily.MIUI),\n        ),\n        OemFixRule(\n            id = \"hyperos_appops\",\n            title = \"HyperOS autostart & pop-up AppOps\",\n            detail = \"Enables custom MIUI/HyperOS AppOps 10008 and 10021.\",\n            commandId = ShizukuCommandId.HYPEROS_AUTOSTART_OPS,\n            families = setOf(OemFamily.HYPEROS, OemFamily.MIUI),\n        ),\n    )\n\n    fun forFamily(family: OemFamily): List<OemFixRule> =\n        all.filter { it.families == null || family in it.families }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/core/folders/FolderStore.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "Folders with colors, styles, columns, page index & self-healing",
+    "content": "package dev.keel.launcher.core.folders\n\nimport org.json.JSONArray\nimport org.json.JSONObject\n\ndata class LauncherFolder(\n    val id: String,\n    val name: String,\n    val packages: List<String>,\n    val colorHex: String = \"#1B2542\",\n    val bgStyle: String = \"GLASS\",\n    val pageIndex: Int = 0,\n    val cols: Int = 3,\n) {\n    fun toJson(): JSONObject = JSONObject()\n        .put(\"id\", id)\n        .put(\"name\", name)\n        .put(\"packages\", JSONArray(packages))\n        .put(\"colorHex\", colorHex)\n        .put(\"bgStyle\", bgStyle)\n        .put(\"pageIndex\", pageIndex)\n        .put(\"cols\", cols.coerceIn(2, 4))\n\n    companion object {\n        fun fromJson(obj: JSONObject): LauncherFolder? {\n            val id = obj.optString(\"id\").trim()\n            if (id.isEmpty()) return null\n            val name = obj.optString(\"name\", \"Folder\").trim().take(24).ifEmpty { \"Folder\" }\n            val arr = obj.optJSONArray(\"packages\") ?: JSONArray()\n            val pkgs = (0 until arr.length())\n                .map { arr.optString(it).trim() }\n                .filter { it.isNotEmpty() }\n                .distinct()\n                .take(FolderStore.MAX_FOLDER_ITEMS)\n            val color = obj.optString(\"colorHex\", \"#1B2542\")\n                .takeIf { Regex(\"^#[0-9A-Fa-f]{6}$\").matches(it) } ?: \"#1B2542\"\n            val bg = obj.optString(\"bgStyle\", \"GLASS\").uppercase()\n                .takeIf { it in setOf(\"GLASS\", \"SOLID\", \"AMOLED\", \"TINTED\") } ?: \"GLASS\"\n            return LauncherFolder(\n                id = id,\n                name = name,\n                packages = pkgs,\n                colorHex = color,\n                bgStyle = bg,\n                pageIndex = obj.optInt(\"pageIndex\", 0).coerceAtLeast(0),\n                cols = obj.optInt(\"cols\", 3).coerceIn(2, 4),\n            )\n        }\n    }\n}\n\nobject FolderStore {\n    const val MAX_FOLDER_ITEMS = 24\n    val PRESET_COLORS = listOf(\"#1B2542\", \"#2C1E3F\", \"#143531\", \"#3D2618\", \"#101010\", \"#2A2F3A\")\n\n    fun selfHeal(folders: List<LauncherFolder>, installed: Set<String>): List<LauncherFolder> =\n        folders.mapNotNull { folder ->\n            val kept = folder.packages.distinct().filter { it in installed }.take(MAX_FOLDER_ITEMS)\n            if (kept.isEmpty()) null else folder.copy(packages = kept)\n        }\n\n    fun addApp(folders: List<LauncherFolder>, folderId: String, pkg: String): List<LauncherFolder> =\n        folders.map { folder ->\n            if (folder.id != folderId || pkg in folder.packages) folder\n            else folder.copy(packages = (folder.packages + pkg).take(MAX_FOLDER_ITEMS))\n        }\n\n    fun removeApp(folders: List<LauncherFolder>, folderId: String, pkg: String): List<LauncherFolder> =\n        folders.mapNotNull { folder ->\n            if (folder.id != folderId) folder\n            else {\n                val kept = folder.packages.filterNot { it == pkg }\n                if (kept.isEmpty()) null else folder.copy(packages = kept)\n            }\n        }\n\n    fun rename(folders: List<LauncherFolder>, folderId: String, newName: String): List<LauncherFolder> {\n        val clean = newName.trim().take(24).ifEmpty { \"Folder\" }\n        return folders.map { if (it.id == folderId) it.copy(name = clean) else it }\n    }\n\n    fun recolor(folders: List<LauncherFolder>, folderId: String, colorHex: String, bgStyle: String): List<LauncherFolder> {\n        val safeHex = colorHex.takeIf { Regex(\"^#[0-9A-Fa-f]{6}$\").matches(it) } ?: \"#1B2542\"\n        val safeBg = bgStyle.uppercase().takeIf { it in setOf(\"GLASS\", \"SOLID\", \"AMOLED\", \"TINTED\") } ?: \"GLASS\"\n        return folders.map { if (it.id == folderId) it.copy(colorHex = safeHex, bgStyle = safeBg) else it }\n    }\n\n    fun create(name: String, pkgs: List<String>, pageIndex: Int = 0): LauncherFolder {\n        val clean = name.trim().take(24).ifEmpty { \"Folder\" }\n        val id = \"fld_${System.currentTimeMillis()}_${(100..999).random()}\"\n        return LauncherFolder(id = id, name = clean, packages = pkgs.distinct().take(MAX_FOLDER_ITEMS), pageIndex = pageIndex)\n    }\n\n    fun toJsonArray(folders: List<LauncherFolder>): JSONArray =\n        JSONArray().apply { folders.forEach { put(it.toJson()) } }\n\n    fun fromJsonArray(arr: JSONArray?): List<LauncherFolder> {\n        if (arr == null) return emptyList()\n        return (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let(LauncherFolder::fromJson) }\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/core/healer/BackupManager.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "v3 versioned backup export/import with restore preview summary",
+    "content": "package dev.keel.launcher.core.healer\n\nimport org.json.JSONObject\n\ndata class RestoreResult(\n    val ok: Boolean,\n    val config: KeelConfig?,\n    val message: String,\n    val summary: String = \"\",\n)\n\n/** Strict versioned backup exporter & validator with restore preview summary. */\nobject BackupManager {\n    const val SCHEMA_VERSION = 3\n\n    fun export(config: KeelConfig, appVersion: String): String =\n        JSONObject()\n            .put(\"keelBackupVersion\", SCHEMA_VERSION)\n            .put(\"appVersion\", appVersion)\n            .put(\"exportedAt\", System.currentTimeMillis())\n            .put(\"config\", JSONObject(config.toJson()))\n            .toString(2)\n\n    fun validateAndParse(raw: String?): RestoreResult {\n        if (raw.isNullOrBlank()) {\n            return RestoreResult(false, null, \"Backup text is empty.\")\n        }\n        return try {\n            val root = JSONObject(raw)\n            val cfgJson = if (root.has(\"config\")) {\n                val schema = root.optInt(\"keelBackupVersion\", -1)\n                if (schema !in 1..SCHEMA_VERSION) {\n                    return RestoreResult(false, null, \"Unsupported backup version: $schema\")\n                }\n                root.optJSONObject(\"config\")?.toString()\n            } else {\n                raw\n            }\n            val parsed = KeelConfig.fromJson(cfgJson)\n                ?: return RestoreResult(false, null, \"Invalid Keel layout data — existing layout kept safe.\")\n            val pageCount = parsed.effectivePages().size\n            val summary = \"Theme: ${parsed.themeMode} · Grid: ${parsed.gridCols}x${parsed.gridRows} · \" +\n                \"$pageCount pages · ${parsed.folders.size} folders · ${parsed.dock.size} dock · \" +\n                \"${parsed.customLabels.size} renamed · ${parsed.hiddenPkgs.size} hidden\"\n            RestoreResult(true, parsed, \"Backup validated (${parsed.dock.size} dock, ${parsed.hiddenPkgs.size} hidden).\", summary)\n        } catch (_: Exception) {\n            RestoreResult(false, null, \"Backup JSON is corrupted — existing layout kept safe.\")\n        }\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/core/healer/ConfigStore.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "Kotlin module: ConfigStore",
+    "content": "package dev.keel.launcher.core.healer\n\nimport android.content.Context\n\n/** Saves config and keeps the previous valid copy so a corrupt file rolls back cleanly. */\nclass ConfigStore(context: Context) {\n    private val prefs = context.getSharedPreferences(\"keel_config\", Context.MODE_PRIVATE)\n\n    fun load(): KeelConfig =\n        KeelConfig.fromJson(prefs.getString(CURRENT, null))\n            ?: KeelConfig.fromJson(prefs.getString(LAST_GOOD, null))\n            ?: KeelConfig()\n\n    fun save(config: KeelConfig) {\n        val old = prefs.getString(CURRENT, null)\n        prefs.edit().apply {\n            if (KeelConfig.fromJson(old) != null) putString(LAST_GOOD, old)\n            putString(CURRENT, config.toJson())\n        }.apply()\n    }\n\n    private companion object {\n        const val CURRENT = \"current\"\n        const val LAST_GOOD = \"last_good\"\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/core/healer/CrashGuard.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "Kotlin module: CrashGuard",
+    "content": "package dev.keel.launcher.core.healer\n\nimport android.content.Context\n\n/**\n * Records crashes and flips Keel into safe mode after a crash loop.\n * Safe mode = default config, no saving. User exits it manually.\n */\nclass CrashGuard(context: Context) {\n    private val prefs = context.getSharedPreferences(\"keel_crash\", Context.MODE_PRIVATE)\n\n    val isSafeMode: Boolean get() = prefs.getBoolean(KEY_SAFE, false)\n    val lastCrash: String? get() = prefs.getString(KEY_LAST, null)\n\n    fun install() {\n        if (CrashPolicy.shouldEnterSafeMode(times(), System.currentTimeMillis())) {\n            prefs.edit().putBoolean(KEY_SAFE, true).apply()\n        }\n        val previous = Thread.getDefaultUncaughtExceptionHandler()\n        Thread.setDefaultUncaughtExceptionHandler { thread, error ->\n            try {\n                record(error)\n            } catch (_: Throwable) {\n                // never let the recorder itself crash\n            }\n            previous?.uncaughtException(thread, error)\n        }\n    }\n\n    /** Called once the home screen has stayed alive for a few seconds. */\n    fun markStable() {\n        if (!isSafeMode) prefs.edit().remove(KEY_TIMES).apply()\n    }\n\n    fun exitSafeMode() {\n        prefs.edit().remove(KEY_TIMES).putBoolean(KEY_SAFE, false).apply()\n    }\n\n    private fun times(): List<Long> =\n        (prefs.getString(KEY_TIMES, \"\") ?: \"\").split(\",\").mapNotNull { it.toLongOrNull() }\n\n    private fun record(error: Throwable) {\n        val all = (times() + System.currentTimeMillis()).takeLast(10)\n        val frames = error.stackTrace.take(5).joinToString(\"\\n\") { \"  at $it\" }\n        prefs.edit()\n            .putString(KEY_TIMES, all.joinToString(\",\"))\n            .putString(KEY_LAST, \"${error.javaClass.name}: ${error.message}\\n$frames\")\n            .commit()\n    }\n\n    private companion object {\n        const val KEY_SAFE = \"safe\"\n        const val KEY_TIMES = \"times\"\n        const val KEY_LAST = \"last\"\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/core/healer/CrashPolicy.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "Kotlin module: CrashPolicy",
+    "content": "package dev.keel.launcher.core.healer\n\n/** Pure logic (unit-tested): when do repeated crashes mean \"enter safe mode\"? */\nobject CrashPolicy {\n    const val LIMIT = 3\n    const val WINDOW_MS = 5 * 60 * 1000L\n\n    fun shouldEnterSafeMode(crashTimes: List<Long>, now: Long): Boolean =\n        crashTimes.count { now >= it && now - it <= WINDOW_MS } >= LIMIT\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/core/healer/KeelConfig.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "v3 full launcher config schema covering all 20 spec sections",
+    "content": "package dev.keel.launcher.core.healer\n\nimport dev.keel.launcher.core.folders.LauncherFolder\nimport dev.keel.launcher.core.widgets.WidgetPlacement\n\n/** Complete v3 launcher configuration. Supports seamless v1 -> v2 -> v3 migration. */\ndata class KeelConfig(\n    // Home & Pages\n    val dock: List<String> = emptyList(),\n    val hiddenPkgs: List<String> = emptyList(),\n    val homePkgs: List<String> = emptyList(),\n    val pages: List<List<String>> = emptyList(),\n    val defaultPage: Int = 0,\n    val infiniteScroll: Boolean = false,\n    val workspaceLocked: Boolean = false,\n    val pageIndicatorStyle: String = \"DOTS\",\n    val gridCols: Int = 4,\n    val gridRows: Int = 5,\n    val homeMarginDp: Int = 14,\n    val iconSizeDp: Int = 52,\n    val labelSizeSp: Int = 12,\n    val showLabels: Boolean = true,\n    val showAtAGlance: Boolean = true,\n    val showClock: Boolean = true,\n    // Per-app overrides\n    val customLabels: Map<String, String> = emptyMap(),\n    val hiddenLabelPkgs: List<String> = emptyList(),\n    val customIconSizes: Map<String, Int> = emptyMap(),\n    val perAppCategories: Map<String, String> = emptyMap(),\n    val favoritePkgs: List<String> = emptyList(),\n    // Folders & Widgets\n    val folders: List<LauncherFolder> = emptyList(),\n    val widgets: List<WidgetPlacement> = emptyList(),\n    // Dock\n    val dockEnabled: Boolean = true,\n    val dockCols: Int = 5,\n    val dockHeightDp: Int = 74,\n    val dockRadiusDp: Int = 26,\n    val dockPaddingDp: Int = 8,\n    val dockIconSizeDp: Int = 46,\n    val dockStyle: String = \"FROSTED\",\n    val showDockBg: Boolean = true,\n    val dockShowLabels: Boolean = false,\n    // Drawer & Search\n    val drawerCols: Int = 4,\n    val drawerSort: String = \"ALPHA\",\n    val drawerAnim: String = \"SLIDE\",\n    val drawerAlpha: Int = 96,\n    val blurAmount: Int = 18,\n    val showDrawerCategories: Boolean = true,\n    val showDrawerRecent: Boolean = true,\n    val showDrawerFavorites: Boolean = true,\n    val drawerScrollBar: Boolean = true,\n    val searchPlacement: String = \"BELOW_DOCK\",\n    val searchProvider: String = \"GOOGLE\",\n    val customSearchUrl: String = \"\",\n    val searchSuggestions: Boolean = true,\n    val searchHistory: List<String> = emptyList(),\n    // Theme, Icons & Accessibility\n    val themeMode: String = \"ADAPTIVE\",\n    val accentHex: String = \"#FFB84D\",\n    val iconShape: String = \"SQUIRCLE\",\n    val iconPackPkg: String = \"\",\n    val monochromeIcons: Boolean = false,\n    val themedIcons: Boolean = false,\n    val textScale: Int = 100,\n    val highContrast: Boolean = false,\n    // Animations & Haptics\n    val animDurationMs: Int = 180,\n    val reducedMotion: Boolean = false,\n    val hapticEnabled: Boolean = true,\n    // Gestures\n    val swipeDownNotifications: Boolean = true,\n    val doubleTapLock: Boolean = true,\n    val swipeUpAction: String = \"APP_DRAWER\",\n    val swipeDownAction: String = \"NOTIFICATIONS\",\n    val doubleTapAction: String = \"LOCK_SCREEN\",\n    val twoFingerSwipeAction: String = \"SEARCH\",\n    val pinchInAction: String = \"OVERVIEW\",\n    val pinchOutAction: String = \"SETTINGS\",\n    val longPressAction: String = \"SETTINGS\",\n    // Notification Badges\n    val showBadges: Boolean = true,\n    val badgeStyle: String = \"COUNT\",\n    val badgeColorHex: String = \"#FFB84D\",\n    val badgeSizeDp: Int = 18,\n    val badgePosition: String = \"TOP_RIGHT\",\n    // Privacy & Dev\n    val checkUpdatesEnabled: Boolean = true,\n    val devOverlay: Boolean = false,\n) {\n    fun effectivePages(): List<List<String>> =\n        if (pages.isNotEmpty()) pages else listOf(homePkgs)\n\n    fun toJson(): String = KeelConfigCodec.encode(this)\n\n    companion object {\n        const val VERSION = 3\n        const val MAX_DOCK = 6\n        const val MAX_HOME = 36\n\n        fun fromJson(raw: String?): KeelConfig? = KeelConfigCodec.decode(raw)\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/core/healer/KeelConfigCodec.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "new",
+    "summary": "Strict v1/v2 to v3 JSON migration & round-trip codec",
+    "content": "package dev.keel.launcher.core.healer\n\nimport dev.keel.launcher.core.folders.FolderStore\nimport dev.keel.launcher.core.widgets.WidgetPlacement\nimport org.json.JSONArray\nimport org.json.JSONException\nimport org.json.JSONObject\n\n/** Strict JSON serializer/parser for KeelConfig v1, v2, and v3. Never throws. */\nobject KeelConfigCodec {\n    private val HEX_COLOR = Regex(\"^#[0-9A-Fa-f]{6}$\")\n\n    fun encode(c: KeelConfig): String {\n        val pagesArr = JSONArray().apply {\n            c.pages.forEach { page -> put(JSONArray(page)) }\n        }\n        return JSONObject()\n            .put(\"v\", KeelConfig.VERSION)\n            .put(\"dock\", JSONArray(c.dock))\n            .put(\"hidden\", JSONArray(c.hiddenPkgs))\n            .put(\"homePkgs\", JSONArray(c.homePkgs))\n            .put(\"pages\", pagesArr)\n            .put(\"defaultPage\", c.defaultPage.coerceAtLeast(0))\n            .put(\"infiniteScroll\", c.infiniteScroll)\n            .put(\"workspaceLocked\", c.workspaceLocked)\n            .put(\"pageIndicatorStyle\", c.pageIndicatorStyle)\n            .put(\"gridCols\", c.gridCols.coerceIn(4, 6))\n            .put(\"gridRows\", c.gridRows.coerceIn(4, 6))\n            .put(\"homeMarginDp\", c.homeMarginDp.coerceIn(4, 28))\n            .put(\"iconSizeDp\", c.iconSizeDp.coerceIn(36, 72))\n            .put(\"labelSizeSp\", c.labelSizeSp.coerceIn(9, 16))\n            .put(\"showLabels\", c.showLabels)\n            .put(\"showAtAGlance\", c.showAtAGlance)\n            .put(\"showClock\", c.showClock)\n            .put(\"customLabels\", encodeStringMap(c.customLabels))\n            .put(\"hiddenLabelPkgs\", JSONArray(c.hiddenLabelPkgs))\n            .put(\"customIconSizes\", JSONObject().apply { c.customIconSizes.forEach { (k, v) -> put(k, v) } })\n            .put(\"perAppCategories\", encodeStringMap(c.perAppCategories))\n            .put(\"favoritePkgs\", JSONArray(c.favoritePkgs))\n            .put(\"folders\", FolderStore.toJsonArray(c.folders))\n            .put(\"widgets\", WidgetPlacement.toJsonArray(c.widgets))\n            .put(\"dockEnabled\", c.dockEnabled)\n            .put(\"dockCols\", c.dockCols.coerceIn(4, 6))\n            .put(\"dockHeightDp\", c.dockHeightDp.coerceIn(56, 108))\n            .put(\"dockRadiusDp\", c.dockRadiusDp.coerceIn(0, 40))\n            .put(\"dockPaddingDp\", c.dockPaddingDp.coerceIn(2, 20))\n            .put(\"dockIconSizeDp\", c.dockIconSizeDp.coerceIn(32, 60))\n            .put(\"dockStyle\", c.dockStyle)\n            .put(\"showDockBg\", c.showDockBg)\n            .put(\"dockShowLabels\", c.dockShowLabels)\n            .put(\"drawerCols\", c.drawerCols.coerceIn(4, 6))\n            .put(\"drawerSort\", c.drawerSort)\n            .put(\"drawerAnim\", c.drawerAnim)\n            .put(\"drawerAlpha\", c.drawerAlpha.coerceIn(55, 100))\n            .put(\"blurAmount\", c.blurAmount.coerceIn(0, 32))\n            .put(\"showDrawerCategories\", c.showDrawerCategories)\n            .put(\"showDrawerRecent\", c.showDrawerRecent)\n            .put(\"showDrawerFavorites\", c.showDrawerFavorites)\n            .put(\"drawerScrollBar\", c.drawerScrollBar)\n            .put(\"searchPlacement\", c.searchPlacement)\n            .put(\"searchProvider\", c.searchProvider)\n            .put(\"customSearchUrl\", c.customSearchUrl)\n            .put(\"searchSuggestions\", c.searchSuggestions)\n            .put(\"searchHistory\", JSONArray(c.searchHistory.take(15)))\n            .put(\"themeMode\", c.themeMode)\n            .put(\"accentHex\", c.accentHex)\n            .put(\"iconShape\", c.iconShape)\n            .put(\"iconPackPkg\", c.iconPackPkg)\n            .put(\"monochromeIcons\", c.monochromeIcons)\n            .put(\"themedIcons\", c.themedIcons)\n            .put(\"textScale\", c.textScale.coerceIn(85, 125))\n            .put(\"highContrast\", c.highContrast)\n            .put(\"animDurationMs\", c.animDurationMs.coerceIn(0, 450))\n            .put(\"reducedMotion\", c.reducedMotion)\n            .put(\"hapticEnabled\", c.hapticEnabled)\n            .put(\"swipeDownNotifications\", c.swipeDownNotifications)\n            .put(\"doubleTapLock\", c.doubleTapLock)\n            .put(\"swipeUpAction\", c.swipeUpAction)\n            .put(\"swipeDownAction\", c.swipeDownAction)\n            .put(\"doubleTapAction\", c.doubleTapAction)\n            .put(\"twoFingerSwipeAction\", c.twoFingerSwipeAction)\n            .put(\"pinchInAction\", c.pinchInAction)\n            .put(\"pinchOutAction\", c.pinchOutAction)\n            .put(\"longPressAction\", c.longPressAction)\n            .put(\"showBadges\", c.showBadges)\n            .put(\"badgeStyle\", c.badgeStyle)\n            .put(\"badgeColorHex\", c.badgeColorHex)\n            .put(\"badgeSizeDp\", c.badgeSizeDp.coerceIn(8, 24))\n            .put(\"badgePosition\", c.badgePosition)\n            .put(\"checkUpdatesEnabled\", c.checkUpdatesEnabled)\n            .put(\"devOverlay\", c.devOverlay)\n            .toString()\n    }\n\n    fun decode(raw: String?): KeelConfig? {\n        if (raw.isNullOrBlank()) return null\n        return try {\n            val o = JSONObject(raw)\n            val v = o.optInt(\"v\", -1)\n            if (v !in 1..KeelConfig.VERSION) return null\n            val dockArr = o.optJSONArray(\"dock\") ?: return null\n            val maxDock = if (v == 2) 5 else KeelConfig.MAX_DOCK\n            val dock = cleanList(dockArr, maxDock)\n            if (v == 1) return KeelConfig(dock = dock)\n\n            val pages = mutableListOf<List<String>>()\n            o.optJSONArray(\"pages\")?.let { pa ->\n                for (i in 0 until minOf(pa.length(), 10)) {\n                    pa.optJSONArray(i)?.let { pages.add(cleanList(it, KeelConfig.MAX_HOME)) }\n                }\n            }\n            val sizesMap = mutableMapOf<String, Int>()\n            o.optJSONObject(\"customIconSizes\")?.let { so ->\n                val it = so.keys()\n                while (it.hasNext()) {\n                    val k = it.next()\n                    sizesMap[k] = so.optInt(k, 52).coerceIn(32, 76)\n                }\n            }\n            val sortRaw = o.optString(\"drawerSort\", \"ALPHA\").uppercase().let {\n                if (it == \"RECENT\") \"RECENT_INSTALL\" else it\n            }\n            KeelConfig(\n                dock = dock,\n                hiddenPkgs = cleanList(o.optJSONArray(\"hidden\"), 250),\n                homePkgs = cleanList(o.optJSONArray(\"homePkgs\"), KeelConfig.MAX_HOME),\n                pages = pages,\n                defaultPage = o.optInt(\"defaultPage\", 0).coerceAtLeast(0),\n                infiniteScroll = o.optBoolean(\"infiniteScroll\", false),\n                workspaceLocked = o.optBoolean(\"workspaceLocked\", false),\n                pageIndicatorStyle = enumOr(o, \"pageIndicatorStyle\", \"DOTS\", PageIndicatorStyle.entries.map { it.name }),\n                gridCols = o.optInt(\"gridCols\", 4).coerceIn(4, 6),\n                gridRows = o.optInt(\"gridRows\", 5).coerceIn(4, 6),\n                homeMarginDp = o.optInt(\"homeMarginDp\", 14).coerceIn(4, 28),\n                iconSizeDp = o.optInt(\"iconSizeDp\", 52).coerceIn(36, 72),\n                labelSizeSp = o.optInt(\"labelSizeSp\", 12).coerceIn(9, 16),\n                showLabels = o.optBoolean(\"showLabels\", true),\n                showAtAGlance = o.optBoolean(\"showAtAGlance\", true),\n                showClock = o.optBoolean(\"showClock\", true),\n                customLabels = decodeStringMap(o.optJSONObject(\"customLabels\"), 24),\n                hiddenLabelPkgs = cleanList(o.optJSONArray(\"hiddenLabelPkgs\"), 250),\n                customIconSizes = sizesMap,\n                perAppCategories = decodeStringMap(o.optJSONObject(\"perAppCategories\"), 20),\n                favoritePkgs = cleanList(o.optJSONArray(\"favoritePkgs\"), 60),\n                folders = FolderStore.fromJsonArray(o.optJSONArray(\"folders\")),\n                widgets = WidgetPlacement.fromJsonArray(o.optJSONArray(\"widgets\")),\n                dockEnabled = o.optBoolean(\"dockEnabled\", true),\n                dockCols = o.optInt(\"dockCols\", 5).coerceIn(4, 6),\n                dockHeightDp = o.optInt(\"dockHeightDp\", 74).coerceIn(56, 108),\n                dockRadiusDp = o.optInt(\"dockRadiusDp\", 26).coerceIn(0, 40),\n                dockPaddingDp = o.optInt(\"dockPaddingDp\", 8).coerceIn(2, 20),\n                dockIconSizeDp = o.optInt(\"dockIconSizeDp\", 46).coerceIn(32, 60),\n                dockStyle = enumOr(o, \"dockStyle\", \"FROSTED\", DockStyle.entries.map { it.name }),\n                showDockBg = o.optBoolean(\"showDockBg\", true),\n                dockShowLabels = o.optBoolean(\"dockShowLabels\", false),\n                drawerCols = o.optInt(\"drawerCols\", 4).coerceIn(4, 6),\n                drawerSort = sortRaw.takeIf { s -> s in DrawerSort.entries.map { it.name } } ?: \"ALPHA\",\n                drawerAnim = enumOr(o, \"drawerAnim\", \"SLIDE\", DrawerAnim.entries.map { it.name }),\n                drawerAlpha = o.optInt(\"drawerAlpha\", 96).coerceIn(55, 100),\n                blurAmount = o.optInt(\"blurAmount\", 18).coerceIn(0, 32),\n                showDrawerCategories = o.optBoolean(\"showDrawerCategories\", true),\n                showDrawerRecent = o.optBoolean(\"showDrawerRecent\", true),\n                showDrawerFavorites = o.optBoolean(\"showDrawerFavorites\", true),\n                drawerScrollBar = o.optBoolean(\"drawerScrollBar\", true),\n                searchPlacement = enumOr(o, \"searchPlacement\", \"BELOW_DOCK\", SearchBarPlacement.entries.map { it.name }),\n                searchProvider = enumOr(o, \"searchProvider\", \"GOOGLE\", listOf(\"GOOGLE\", \"DUCKDUCKGO\", \"BRAVE\", \"STARTPAGE\", \"CUSTOM\")),\n                customSearchUrl = o.optString(\"customSearchUrl\", \"\").trim().take(200),\n                searchSuggestions = o.optBoolean(\"searchSuggestions\", true),\n                searchHistory = cleanList(o.optJSONArray(\"searchHistory\"), 15),\n                themeMode = enumOr(o, \"themeMode\", \"ADAPTIVE\", ThemeMode.entries.map { it.name }),\n                accentHex = hexOr(o.optString(\"accentHex\", \"#FFB84D\"), \"#FFB84D\"),\n                iconShape = enumOr(o, \"iconShape\", \"SQUIRCLE\", IconShape.entries.map { it.name }),\n                iconPackPkg = o.optString(\"iconPackPkg\", \"\").trim().take(120),\n                monochromeIcons = o.optBoolean(\"monochromeIcons\", false),\n                themedIcons = o.optBoolean(\"themedIcons\", false),\n                textScale = o.optInt(\"textScale\", 100).coerceIn(85, 125),\n                highContrast = o.optBoolean(\"highContrast\", false),\n                animDurationMs = o.optInt(\"animDurationMs\", 180).coerceIn(0, 450),\n                reducedMotion = o.optBoolean(\"reducedMotion\", false),\n                hapticEnabled = o.optBoolean(\"hapticEnabled\", true),\n                swipeDownNotifications = o.optBoolean(\"swipeDownNotifications\", true),\n                doubleTapLock = o.optBoolean(\"doubleTapLock\", true),\n                swipeUpAction = enumOr(o, \"swipeUpAction\", \"APP_DRAWER\", GestureAction.entries.map { it.name }),\n                swipeDownAction = enumOr(o, \"swipeDownAction\", \"NOTIFICATIONS\", GestureAction.entries.map { it.name }),\n                doubleTapAction = enumOr(o, \"doubleTapAction\", \"LOCK_SCREEN\", GestureAction.entries.map { it.name }),\n                twoFingerSwipeAction = enumOr(o, \"twoFingerSwipeAction\", \"SEARCH\", GestureAction.entries.map { it.name }),\n                pinchInAction = enumOr(o, \"pinchInAction\", \"OVERVIEW\", GestureAction.entries.map { it.name }),\n                pinchOutAction = enumOr(o, \"pinchOutAction\", \"SETTINGS\", GestureAction.entries.map { it.name }),\n                longPressAction = enumOr(o, \"longPressAction\", \"SETTINGS\", GestureAction.entries.map { it.name }),\n                showBadges = o.optBoolean(\"showBadges\", true),\n                badgeStyle = enumOr(o, \"badgeStyle\", \"COUNT\", BadgeStyle.entries.map { it.name }),\n                badgeColorHex = hexOr(o.optString(\"badgeColorHex\", \"#FFB84D\"), \"#FFB84D\"),\n                badgeSizeDp = o.optInt(\"badgeSizeDp\", 18).coerceIn(8, 24),\n                badgePosition = enumOr(o, \"badgePosition\", \"TOP_RIGHT\", BadgePosition.entries.map { it.name }),\n                checkUpdatesEnabled = o.optBoolean(\"checkUpdatesEnabled\", true),\n                devOverlay = o.optBoolean(\"devOverlay\", false),\n            )\n        } catch (_: JSONException) {\n            null\n        }\n    }\n\n    private fun enumOr(o: JSONObject, key: String, fallback: String, allowed: List<String>): String =\n        o.optString(key, fallback).uppercase().takeIf { it in allowed } ?: fallback\n\n    private fun hexOr(raw: String, fallback: String): String =\n        raw.trim().takeIf { HEX_COLOR.matches(it) } ?: fallback\n\n    private fun cleanList(arr: JSONArray?, max: Int): List<String> {\n        if (arr == null) return emptyList()\n        return (0 until arr.length()).map { arr.optString(it).trim() }.filter { it.isNotBlank() }.distinct().take(max)\n    }\n\n    private fun encodeStringMap(map: Map<String, String>): JSONObject =\n        JSONObject().apply { map.forEach { (k, v) -> put(k, v) } }\n\n    private fun decodeStringMap(obj: JSONObject?, maxLen: Int): Map<String, String> {\n        if (obj == null) return emptyMap()\n        val out = mutableMapOf<String, String>()\n        val keys = obj.keys()\n        while (keys.hasNext()) {\n            val k = keys.next()\n            val v = obj.optString(k).trim().take(maxLen)\n            if (v.isNotEmpty()) out[k] = v\n        }\n        return out\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/core/healer/LayoutPreset.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "Enums & 5 built-in presets (Pixel Clean, Minimal AMOLED, Power Grid 5x6, Liquid Glass, High Contrast)",
+    "content": "package dev.keel.launcher.core.healer\n\nenum class IconShape { SQUIRCLE, CIRCLE, ROUNDED, TEARDROP, SQUARE }\nenum class GridPreset(val cols: Int, val rows: Int) {\n    GRID_4X5(4, 5), GRID_4X6(4, 6), GRID_5X5(5, 5), GRID_5X6(5, 6), GRID_6X6(6, 6)\n}\nenum class SearchBarPlacement { BELOW_DOCK, ABOVE_DOCK, HIDDEN }\nenum class ThemeMode { ADAPTIVE, AMOLED, MATERIAL_YOU, FROSTED, LIQUID_GLASS, MONOCHROME, PIXEL }\nenum class DockStyle { FROSTED, TRANSPARENT, AMOLED, SOLID }\nenum class DrawerAnim { SLIDE, FADE, SCALE }\nenum class PageIndicatorStyle { DOTS, LINE, HIDDEN }\nenum class BadgeStyle { COUNT, DOT }\nenum class BadgePosition { TOP_RIGHT, TOP_LEFT, BOTTOM_RIGHT }\nenum class DrawerSort { ALPHA, RECENT_INSTALL, RECENT_USED, CUSTOM }\n\nenum class GestureAction(val label: String) {\n    APP_DRAWER(\"Open app drawer\"),\n    SEARCH(\"Open search\"),\n    SETTINGS(\"Open Keel settings\"),\n    NOTIFICATIONS(\"Open notifications\"),\n    LOCK_SCREEN(\"Lock screen (Shizuku)\"),\n    HEALTH(\"Open Health & help\"),\n    TROUBLESHOOT(\"Open OEM troubleshoot\"),\n    OVERVIEW(\"Workspace overview\"),\n    NONE(\"Do nothing\"),\n}\n\ndata class LayoutPreset(\n    val id: String = \"custom\",\n    val name: String = \"Custom\",\n    val description: String = \"\",\n    val iconShape: IconShape = IconShape.SQUIRCLE,\n    val gridPreset: GridPreset = GridPreset.GRID_4X5,\n    val searchBarPlacement: SearchBarPlacement = SearchBarPlacement.BELOW_DOCK,\n    val themeMode: ThemeMode = ThemeMode.ADAPTIVE,\n    val dockStyle: DockStyle = DockStyle.FROSTED,\n    val showAtAGlance: Boolean = true,\n    val showSuggestions: Boolean = true,\n    val showDockBackground: Boolean = true,\n    val showBadges: Boolean = true,\n    val highContrast: Boolean = false,\n) {\n    fun cornerRadiusRatio(): Float = when (iconShape) {\n        IconShape.CIRCLE -> 0.50f\n        IconShape.ROUNDED -> 0.22f\n        IconShape.TEARDROP -> 0.44f\n        IconShape.SQUARE -> 0.08f\n        IconShape.SQUIRCLE -> 0.30f\n    }\n\n    companion object {\n        val BUILT_INS: List<LayoutPreset> = listOf(\n            LayoutPreset(\n                id = \"pixel_clean\",\n                name = \"Pixel Clean\",\n                description = \"4x5 grid, circle icons, At a Glance, search below dock\",\n                iconShape = IconShape.CIRCLE,\n                gridPreset = GridPreset.GRID_4X5,\n                themeMode = ThemeMode.PIXEL,\n                dockStyle = DockStyle.TRANSPARENT,\n            ),\n            LayoutPreset(\n                id = \"minimal_amoled\",\n                name = \"Minimal AMOLED\",\n                description = \"True black OLED surfaces, squircle icons, compact dock\",\n                iconShape = IconShape.SQUIRCLE,\n                gridPreset = GridPreset.GRID_4X6,\n                themeMode = ThemeMode.AMOLED,\n                dockStyle = DockStyle.AMOLED,\n            ),\n            LayoutPreset(\n                id = \"power_5x6\",\n                name = \"Power Grid 5×6\",\n                description = \"High-density 5x6 workspace with rounded icons\",\n                iconShape = IconShape.ROUNDED,\n                gridPreset = GridPreset.GRID_5X6,\n                themeMode = ThemeMode.ADAPTIVE,\n                dockStyle = DockStyle.FROSTED,\n            ),\n            LayoutPreset(\n                id = \"liquid_glass\",\n                name = \"Liquid Glass\",\n                description = \"Translucent glass dock, soft corners, elevated drawer\",\n                iconShape = IconShape.SQUIRCLE,\n                gridPreset = GridPreset.GRID_4X5,\n                themeMode = ThemeMode.LIQUID_GLASS,\n                dockStyle = DockStyle.FROSTED,\n            ),\n            LayoutPreset(\n                id = \"high_contrast\",\n                name = \"High Contrast\",\n                description = \"Accessible strong borders and high-legibility monochrome\",\n                iconShape = IconShape.ROUNDED,\n                gridPreset = GridPreset.GRID_4X5,\n                themeMode = ThemeMode.MONOCHROME,\n                dockStyle = DockStyle.SOLID,\n                highContrast = true,\n            ),\n        )\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/core/health/DebugReport.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "Kotlin module: DebugReport",
+    "content": "package dev.keel.launcher.core.health\n\nimport android.content.Context\nimport dev.keel.launcher.core.compat.DeviceProfile\nimport dev.keel.launcher.core.healer.CrashGuard\nimport dev.keel.launcher.core.shizuku.ShizukuBridge\n\n/** Plain text block users can paste anywhere for rapid troubleshooting. */\nobject DebugReport {\n    fun build(ctx: Context, profile: DeviceProfile, checks: List<Check>, guard: CrashGuard): String =\n        buildString {\n            appendLine(\"Keel debug report\")\n            appendLine(\"App: ${versionName(ctx)}\")\n            appendLine(profile.summary())\n            appendLine(\"Shizuku: ${ShizukuBridge.status()}\")\n            appendLine(\"Safe mode: ${guard.isSafeMode}\")\n            appendLine(\"Checks:\")\n            checks.forEach { appendLine(\"- [${it.status}] ${it.title}: ${it.detail}\") }\n            appendLine(\"Last crash:\")\n            appendLine(guard.lastCrash ?: \"none\")\n        }\n\n    private fun versionName(ctx: Context): String = try {\n        ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: \"?\"\n    } catch (_: Exception) {\n        \"?\"\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/core/health/HealthChecks.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "Kotlin module: HealthChecks",
+    "content": "package dev.keel.launcher.core.health\n\nimport android.content.ComponentName\nimport android.content.Context\nimport android.content.Intent\nimport android.content.pm.PackageManager\nimport android.net.Uri\nimport android.os.PowerManager\nimport android.provider.Settings\nimport dev.keel.launcher.core.compat.DeviceProfile\nimport dev.keel.launcher.core.compat.NavCompatStatus\nimport dev.keel.launcher.core.compat.NavigationDiagnostics\nimport dev.keel.launcher.core.shizuku.ShizukuBridge\nimport dev.keel.launcher.core.shizuku.ShizukuCommandId\nimport dev.keel.launcher.core.shizuku.ShizukuStatus\n\nenum class Status { OK, WARN, INFO }\n\ndata class Check(\n    val title: String,\n    val status: Status,\n    val detail: String,\n    val fixIntents: List<Intent> = emptyList(),\n    val shizukuCommand: ShizukuCommandId? = null,\n)\n\n/** Reads device state and offers honest Shizuku fixes plus manual Intent fallbacks. */\nobject HealthChecks {\n    fun run(ctx: Context, profile: DeviceProfile): List<Check> = buildList {\n        add(defaultHome(ctx))\n        add(navigation(ctx, profile))\n        add(shizukuCheck())\n        add(notificationsCheck(ctx))\n        add(battery(ctx, profile))\n        add(animations(ctx))\n        if (profile.xiaomiFamily) add(xiaomiBackground(ctx))\n    }\n\n    fun startFirstWorking(ctx: Context, intents: List<Intent>): Boolean {\n        for (intent in intents) {\n            try {\n                ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))\n                return true\n            } catch (_: Exception) {\n                // try next fallback\n            }\n        }\n        return false\n    }\n\n    private fun appDetails(ctx: Context) = Intent(\n        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,\n        Uri.parse(\"package:${ctx.packageName}\"),\n    )\n\n    private fun defaultHome(ctx: Context): Check {\n        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)\n        val current = ctx.packageManager\n            .resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName\n        val ok = current == ctx.packageName\n        val shown = if (current == null || current == \"android\") \"none chosen\" else current\n        return Check(\n            title = \"Default home app\",\n            status = if (ok) Status.OK else Status.WARN,\n            detail = if (ok) \"Keel is your default home app.\" else \"Current: $shown. Set Keel as default.\",\n            fixIntents = listOf(\n                Intent(Settings.ACTION_HOME_SETTINGS),\n                Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS),\n            ),\n            shizukuCommand = ShizukuCommandId.SET_HOME_ROLE,\n        )\n    }\n\n    private fun navigation(ctx: Context, profile: DeviceProfile): Check {\n        val diag = NavigationDiagnostics.inspect(ctx, profile)\n        val status = when (diag.status) {\n            NavCompatStatus.SUPPORTED, NavCompatStatus.BUTTON_MODE -> Status.OK\n            NavCompatStatus.OEM_RESTRICTED -> Status.WARN\n            NavCompatStatus.LIMITED, NavCompatStatus.UNKNOWN -> Status.INFO\n        }\n        return Check(\n            title = \"System navigation (${diag.statusLabel})\",\n            status = status,\n            detail = diag.detail,\n            fixIntents = listOf(\n                Intent(Settings.ACTION_SETTINGS),\n                Intent(Settings.ACTION_HOME_SETTINGS),\n            ),\n            shizukuCommand = if (diag.status == NavCompatStatus.OEM_RESTRICTED) {\n                ShizukuCommandId.RESTORE_THREE_BUTTON_NAV\n            } else null,\n        )\n    }\n\n    private fun shizukuCheck(): Check {\n        val st = ShizukuBridge.status()\n        val (status, detail) = when (st) {\n            ShizukuStatus.READY -> Status.OK to \"Shizuku connected and authorized.\"\n            ShizukuStatus.NEEDS_PERMISSION -> Status.WARN to \"Shizuku running — tap Grant Shizuku.\"\n            ShizukuStatus.NOT_RUNNING -> Status.INFO to \"Optional: start Shizuku via Wireless Debugging for one-tap fixes.\"\n        }\n        return Check(title = \"Shizuku bridge\", status = status, detail = detail)\n    }\n\n    private fun notificationsCheck(ctx: Context): Check {\n        val listeners = Settings.Secure.getString(ctx.contentResolver, \"enabled_notification_listeners\").orEmpty()\n        val ok = listeners.contains(ctx.packageName)\n        return Check(\n            title = \"Notification badges\",\n            status = if (ok) Status.OK else Status.INFO,\n            detail = if (ok) \"BadgeListenerService authorized.\" else \"Grant Notification access to show unread dots.\",\n            fixIntents = listOf(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), appDetails(ctx)),\n            shizukuCommand = ShizukuCommandId.ENABLE_NOTIFICATION_BADGES,\n        )\n    }\n\n    private fun battery(ctx: Context, profile: DeviceProfile): Check {\n        val pm = ctx.getSystemService(PowerManager::class.java)\n        val ok = pm?.isIgnoringBatteryOptimizations(ctx.packageName) == true\n        val fixes = mutableListOf<Intent>()\n        if (profile.xiaomiFamily) {\n            fixes += Intent().setComponent(\n                ComponentName(\"com.miui.powerkeeper\", \"com.miui.powerkeeper.ui.HiddenAppsConfigActivity\"),\n            ).putExtra(\"package_name\", ctx.packageName).putExtra(\"package_label\", \"Keel\")\n        }\n        fixes += Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)\n        fixes += appDetails(ctx)\n        val extra = if (profile.xiaomiFamily) \" On Xiaomi also set Battery saver to No restrictions.\" else \"\"\n        return Check(\n            title = \"Battery restrictions\",\n            status = if (ok) Status.OK else Status.WARN,\n            detail = (if (ok) \"Keel is not battery-restricted.\" else \"Android may kill Keel in the background.\") + extra,\n            fixIntents = fixes,\n            shizukuCommand = ShizukuCommandId.EXEMPT_DOZE,\n        )\n    }\n\n    private fun animations(ctx: Context): Check {\n        val cr = ctx.contentResolver\n        val off = listOf(\n            Settings.Global.WINDOW_ANIMATION_SCALE,\n            Settings.Global.TRANSITION_ANIMATION_SCALE,\n            Settings.Global.ANIMATOR_DURATION_SCALE,\n        ).map { Settings.Global.getFloat(cr, it, 1f) }.any { it == 0f }\n        return Check(\n            title = \"Animation scale\",\n            status = if (off) Status.WARN else Status.OK,\n            detail = if (off) \"Animations are 0x. Use 0.5x to prevent Recents bugs.\" else \"Animation scales are healthy.\",\n            fixIntents = listOf(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)),\n            shizukuCommand = ShizukuCommandId.SET_ANIMATION_HALF,\n        )\n    }\n\n    private fun xiaomiBackground(ctx: Context): Check = Check(\n        title = \"Xiaomi background permissions\",\n        status = Status.INFO,\n        detail = \"Enable Autostart and Display pop-up windows while running in the background.\",\n        fixIntents = listOf(\n            Intent().setComponent(\n                ComponentName(\"com.miui.securitycenter\", \"com.miui.permcenter.autostart.AutoStartManagementActivity\"),\n            ),\n            appDetails(ctx),\n        ),\n        shizukuCommand = ShizukuCommandId.HYPEROS_AUTOSTART_OPS,\n    )\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/core/health/TroubleshootDetector.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "Kotlin module: TroubleshootDetector",
+    "content": "package dev.keel.launcher.core.health\n\nimport dev.keel.launcher.core.compat.DeviceProfile\nimport dev.keel.launcher.core.compat.OemFamily\nimport dev.keel.launcher.core.shizuku.ShizukuCommandId\n\ndata class TroubleshootItem(\n    val id: String,\n    val title: String,\n    val reason: String,\n    val commandId: ShizukuCommandId,\n    val detected: Boolean,\n)\n\n/** Pure detector listing active OEM restrictions that Keel can repair via Shizuku. */\nobject TroubleshootDetector {\n    fun detect(\n        profile: DeviceProfile,\n        animationsZeroed: Boolean,\n        badgesDisabled: Boolean,\n        batteryRestricted: Boolean,\n    ): List<TroubleshootItem> = buildList {\n        if (profile.xiaomiFamily) {\n            add(\n                TroubleshootItem(\n                    id = \"hyperos_gestures\",\n                    title = \"HyperOS 3-button nav protection\",\n                    reason = \"OEM restricts 3rd-party gestures without root. Restores safe visible 3-button bar instead of hiding it.\",\n                    commandId = ShizukuCommandId.RESTORE_THREE_BUTTON_NAV,\n                    detected = true,\n                ),\n            )\n        }\n        if (animationsZeroed) {\n            add(\n                TroubleshootItem(\n                    id = \"anim_zero\",\n                    title = \"Animation scale set to 0x\",\n                    reason = \"0x breaks Recents transitions; restore 0.5x.\",\n                    commandId = ShizukuCommandId.SET_ANIMATION_HALF,\n                    detected = true,\n                ),\n            )\n        }\n        if (profile.family != OemFamily.AOSP) {\n            add(\n                TroubleshootItem(\n                    id = \"refresh_throttle\",\n                    title = \"Third-party launcher refresh throttle\",\n                    reason = \"Unlock smooth 120Hz transitions and 0.5x scales.\",\n                    commandId = ShizukuCommandId.UNLOCK_PEAK_REFRESH,\n                    detected = true,\n                ),\n            )\n        }\n        if (badgesDisabled) {\n            add(\n                TroubleshootItem(\n                    id = \"badges\",\n                    title = \"Notification badges disabled\",\n                    reason = \"Authorize BadgeListenerService and enable badging.\",\n                    commandId = ShizukuCommandId.ENABLE_NOTIFICATION_BADGES,\n                    detected = true,\n                ),\n            )\n        }\n        if (batteryRestricted) {\n            add(\n                TroubleshootItem(\n                    id = \"battery\",\n                    title = \"Background kill / Doze restriction\",\n                    reason = \"Whitelist Keel from Doze and force active standby bucket.\",\n                    commandId = ShizukuCommandId.EXEMPT_DOZE,\n                    detected = true,\n                ),\n            )\n        }\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/core/icons/IconPackEngine.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "new",
+    "summary": "Icon pack discovery (appfilter.xml), custom PNG imports & monochrome/themed filters",
+    "content": "package dev.keel.launcher.core.icons\n\nimport android.content.Context\nimport android.content.Intent\nimport android.content.pm.PackageManager\nimport android.graphics.Bitmap\nimport android.graphics.BitmapFactory\nimport android.graphics.ColorMatrix\nimport android.graphics.ColorMatrixColorFilter\nimport android.graphics.drawable.BitmapDrawable\nimport android.graphics.drawable.Drawable\nimport android.net.Uri\nimport android.util.LruCache\nimport android.widget.ImageView\nimport org.xmlpull.v1.XmlPullParser\nimport java.io.File\nimport java.io.FileOutputStream\n\ndata class IconPackInfo(val pkg: String, val label: String)\n\n/** Real icon pack discovery (ADW/Nova/Go), appfilter parser, custom image importer, cache & monochrome filter. */\nobject IconPackEngine {\n    private val cache = LruCache<String, Drawable>(160)\n    private var loadedPackPkg: String = \"\"\n    private var componentMap: Map<String, String> = emptyMap()\n    private var packRes: android.content.res.Resources? = null\n\n    private val PACK_INTENTS = listOf(\n        \"org.adw.launcher.THEMES\",\n        \"com.novalauncher.THEME\",\n        \"com.gau.go.launcherex.theme\",\n    )\n\n    fun discoverPacks(ctx: Context): List<IconPackInfo> {\n        val pm = ctx.packageManager\n        val found = LinkedHashMap<String, String>()\n        for (action in PACK_INTENTS) {\n            try {\n                pm.queryIntentActivities(Intent(action), 0).forEach { info ->\n                    val pkg = info.activityInfo?.packageName ?: return@forEach\n                    if (pkg != ctx.packageName && !found.containsKey(pkg)) {\n                        found[pkg] = info.loadLabel(pm)?.toString()?.takeIf { it.isNotBlank() } ?: pkg\n                    }\n                }\n            } catch (_: Exception) { }\n        }\n        return found.entries.map { IconPackInfo(it.key, it.value) }.sortedBy { it.label.lowercase() }\n    }\n\n    fun clearCache() {\n        cache.evictAll()\n        loadedPackPkg = \"\"\n        componentMap = emptyMap()\n        packRes = null\n    }\n\n    fun importCustomIcon(ctx: Context, pkg: String, uri: Uri): Boolean = try {\n        val dir = File(ctx.filesDir, \"custom_icons\").apply { mkdirs() }\n        val input = ctx.contentResolver.openInputStream(uri) ?: return false\n        val bmp = BitmapFactory.decodeStream(input)\n        input.close()\n        if (bmp == null) return false\n        val scaled = Bitmap.createScaledBitmap(bmp, 192, 192, true)\n        FileOutputStream(File(dir, \"${safeFileName(pkg)}.png\")).use { out ->\n            scaled.compress(Bitmap.CompressFormat.PNG, 95, out)\n        }\n        cache.remove(\"custom:$pkg\")\n        true\n    } catch (_: Exception) {\n        false\n    }\n\n    fun removeCustomIcon(ctx: Context, pkg: String) {\n        File(ctx.filesDir, \"custom_icons/${safeFileName(pkg)}.png\").delete()\n        cache.remove(\"custom:$pkg\")\n    }\n\n    fun resolve(ctx: Context, pkg: String, componentFlat: String, packPkg: String, fallback: Drawable): Drawable {\n        val customFile = File(ctx.filesDir, \"custom_icons/${safeFileName(pkg)}.png\")\n        if (customFile.exists()) {\n            cache.get(\"custom:$pkg\")?.let { return it }\n            BitmapFactory.decodeFile(customFile.absolutePath)?.let { bmp ->\n                val d = BitmapDrawable(ctx.resources, bmp)\n                cache.put(\"custom:$pkg\", d)\n                return d\n            }\n        }\n        if (packPkg.isNotBlank()) {\n            ensurePackLoaded(ctx.packageManager, packPkg)\n            val key = \"pack:$packPkg:$componentFlat\"\n            cache.get(key)?.let { return it }\n            val drawableName = componentMap[componentFlat]\n            val res = packRes\n            if (drawableName != null && res != null) {\n                val id = res.getIdentifier(drawableName, \"drawable\", packPkg)\n                if (id != 0) {\n                    try {\n                        val d = res.getDrawable(id, null)\n                        if (d != null) {\n                            cache.put(key, d)\n                            return d\n                        }\n                    } catch (_: Exception) { }\n                }\n            }\n        }\n        return fallback\n    }\n\n    fun applyTreatment(view: ImageView, monochrome: Boolean, themed: Boolean, accentColor: Int) {\n        when {\n            monochrome -> {\n                val cm = ColorMatrix().apply { setSaturation(0f) }\n                view.colorFilter = ColorMatrixColorFilter(cm)\n            }\n            themed -> {\n                val r = ((accentColor shr 16) and 0xFF) / 255f\n                val g = ((accentColor shr 8) and 0xFF) / 255f\n                val b = (accentColor and 0xFF) / 255f\n                val cm = ColorMatrix(floatArrayOf(\n                    0.33f * r + 0.35f, 0.33f * r, 0.33f * r, 0f, 0f,\n                    0.33f * g, 0.33f * g + 0.35f, 0.33f * g, 0f, 0f,\n                    0.33f * b, 0.33f * b, 0.33f * b + 0.35f, 0f, 0f,\n                    0f, 0f, 0f, 1f, 0f,\n                ))\n                view.colorFilter = ColorMatrixColorFilter(cm)\n            }\n            else -> view.clearColorFilter()\n        }\n    }\n\n    private fun ensurePackLoaded(pm: PackageManager, packPkg: String) {\n        if (loadedPackPkg == packPkg) return\n        loadedPackPkg = packPkg\n        componentMap = emptyMap()\n        packRes = try { pm.getResourcesForApplication(packPkg) } catch (_: Exception) { return }\n        val res = packRes ?: return\n        val xmlId = res.getIdentifier(\"appfilter\", \"xml\", packPkg)\n        if (xmlId == 0) return\n        val map = HashMap<String, String>()\n        try {\n            val parser = res.getXml(xmlId)\n            var event = parser.eventType\n            while (event != XmlPullParser.END_DOCUMENT) {\n                if (event == XmlPullParser.START_TAG && parser.name == \"item\") {\n                    val comp = parser.getAttributeValue(null, \"component\") ?: \"\"\n                    val draw = parser.getAttributeValue(null, \"drawable\") ?: \"\"\n                    val inner = comp.removePrefix(\"ComponentInfo{\").removeSuffix(\"}\")\n                    if (inner.isNotBlank() && draw.isNotBlank()) map[inner] = draw\n                }\n                event = parser.next()\n            }\n            componentMap = map\n        } catch (_: Exception) { }\n    }\n\n    private fun safeFileName(pkg: String): String = pkg.replace(Regex(\"[^A-Za-z0-9._-]\"), \"_\")\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/core/notifications/BadgeListenerService.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "Kotlin module: BadgeListenerService",
+    "content": "package dev.keel.launcher.core.notifications\n\nimport android.service.notification.NotificationListenerService\nimport android.service.notification.StatusBarNotification\nimport java.util.concurrent.ConcurrentHashMap\n\n/** Lightweight notification listener tracking unread counts per package for launcher badges. */\nclass BadgeListenerService : NotificationListenerService() {\n    override fun onListenerConnected() {\n        rebuildCounts()\n    }\n\n    override fun onNotificationPosted(sbn: StatusBarNotification?) {\n        rebuildCounts()\n    }\n\n    override fun onNotificationRemoved(sbn: StatusBarNotification?) {\n        rebuildCounts()\n    }\n\n    private fun rebuildCounts() {\n        val map = mutableMapOf<String, Int>()\n        try {\n            activeNotifications?.forEach { sbn ->\n                if (!sbn.isOngoing) {\n                    map[sbn.packageName] = (map[sbn.packageName] ?: 0) + 1\n                }\n            }\n            counts.clear()\n            counts.putAll(map)\n        } catch (_: Throwable) {\n            // never crash launcher on notification query errors\n        }\n    }\n\n    companion object {\n        private val counts = ConcurrentHashMap<String, Int>()\n        fun unreadCount(packageName: String): Int = counts[packageName] ?: 0\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/core/search/QuickSearchEngine.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "Kotlin module: QuickSearchEngine",
+    "content": "package dev.keel.launcher.core.search\n\nimport kotlin.math.abs\nimport kotlin.math.round\n\nobject QuickSearchEngine {\n    /**\n     * Safe arithmetic evaluator (no script engine, no shell eval).\n     * Supports +, -, *, /, %, decimals, unary +/-, and parentheses.\n     */\n    fun evaluateMath(raw: String): String? {\n        val input = raw.trim().replace('×', '*').replace('÷', '/').replace(\" \", \"\")\n        if (input.isEmpty() || input.length > 48) return null\n        if (input.none { it in \"+-*/%()\" }) return null\n        if (input.any { it !in \"0123456789.+-*/%()\" }) return null\n\n        var pos = 0\n        fun peek(): Char? = if (pos < input.length) input[pos] else null\n\n        fun parseNumber(): Double? {\n            val start = pos\n            var dot = false\n            while (pos < input.length) {\n                val c = input[pos]\n                if (c in '0'..'9') pos++\n                else if (c == '.' && !dot) { dot = true; pos++ }\n                else break\n            }\n            if (pos == start) return null\n            return input.substring(start, pos).toDoubleOrNull()\n        }\n\n        lateinit var parseExpr: () -> Double?\n        fun parseFactor(): Double? = when (peek()) {\n            '+' -> { pos++; parseFactor() }\n            '-' -> { pos++; parseFactor()?.let { -it } }\n            '(' -> {\n                pos++\n                val v = parseExpr()\n                if (v == null || peek() != ')') null else { pos++; v }\n            }\n            else -> parseNumber()\n        }\n\n        fun parseTerm(): Double? {\n            var left = parseFactor() ?: return null\n            while (peek() in listOf('*', '/', '%')) {\n                val op = input[pos++]\n                val right = parseFactor() ?: return null\n                if ((op == '/' || op == '%') && right == 0.0) return null\n                left = when (op) { '*' -> left * right; '/' -> left / right; else -> left % right }\n            }\n            return left\n        }\n\n        parseExpr = {\n            var left = parseTerm()\n            if (left != null) {\n                while (peek() in listOf('+', '-')) {\n                    val op = input[pos++]\n                    val right = parseTerm() ?: run { left = null; break }\n                    left = if (op == '+') left!! + right else left!! - right\n                }\n            }\n            left\n        }\n\n        val value = parseExpr() ?: return null\n        if (pos != input.length || !value.isFinite()) return null\n        val rounded = round(value * 1_000_000.0) / 1_000_000.0\n        return if (abs(rounded % 1.0) < 1e-9) rounded.toLong().toString() else rounded.toString()\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/core/search/SearchProviders.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "new",
+    "summary": "HTTPS-only web search provider builder (Google/DDG/Brave/Startpage/Custom)",
+    "content": "package dev.keel.launcher.core.search\n\nimport java.net.URLEncoder\n\n/** Real configurable web search provider builder (Google, DuckDuckGo, Brave, Startpage, or Custom). */\nobject SearchProviders {\n    val PROVIDERS = listOf(\"GOOGLE\", \"DUCKDUCKGO\", \"BRAVE\", \"STARTPAGE\", \"CUSTOM\")\n\n    fun buildUrl(provider: String, query: String, customTemplate: String = \"\"): String {\n        val encoded = URLEncoder.encode(query.trim(), \"UTF-8\")\n        return when (provider.uppercase()) {\n            \"DUCKDUCKGO\" -> \"https://duckduckgo.com/?q=$encoded\"\n            \"BRAVE\" -> \"https://search.brave.com/search?q=$encoded\"\n            \"STARTPAGE\" -> \"https://www.startpage.com/sp/search?query=$encoded\"\n            \"CUSTOM\" -> {\n                val tpl = customTemplate.trim()\n                if (tpl.startsWith(\"https://\") && tpl.contains(\"{q}\")) tpl.replace(\"{q}\", encoded)\n                else \"https://www.google.com/search?q=$encoded\"\n            }\n            else -> \"https://www.google.com/search?q=$encoded\"\n        }\n    }\n\n    fun label(provider: String): String = when (provider.uppercase()) {\n        \"DUCKDUCKGO\" -> \"DuckDuckGo\"\n        \"BRAVE\" -> \"Brave Search\"\n        \"STARTPAGE\" -> \"Startpage\"\n        \"CUSTOM\" -> \"Custom HTTPS\"\n        else -> \"Google\"\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/core/shizuku/ShizukuBridge.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "Kotlin module: ShizukuBridge",
+    "content": "package dev.keel.launcher.core.shizuku\n\nimport android.content.pm.PackageManager\nimport rikka.shizuku.Shizuku\nimport java.io.BufferedReader\nimport java.io.InputStreamReader\nimport java.util.concurrent.TimeUnit\n\nenum class ShizukuStatus { NOT_RUNNING, NEEDS_PERMISSION, READY }\n\ndata class ShellResult(val ok: Boolean, val output: String)\n\n/** Thin safe wrapper around Shizuku binder APIs. Never throws on missing service. */\nobject ShizukuBridge {\n    private const val REQ_CODE = 1004\n    private const val TIMEOUT_SEC = 8L\n\n    @Volatile\n    private var binderAlive: Boolean = false\n\n    fun init() {\n        try {\n            Shizuku.addBinderReceivedListenerSticky { binderAlive = true }\n            Shizuku.addBinderDeadListener { binderAlive = false }\n        } catch (_: Throwable) {\n            binderAlive = false\n        }\n    }\n\n    fun status(): ShizukuStatus = try {\n        if (!binderAlive && !Shizuku.pingBinder()) ShizukuStatus.NOT_RUNNING\n        else if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) ShizukuStatus.READY\n        else ShizukuStatus.NEEDS_PERMISSION\n    } catch (_: Throwable) {\n        ShizukuStatus.NOT_RUNNING\n    }\n\n    fun requestPermission(): Boolean = try {\n        if (status() == ShizukuStatus.NEEDS_PERMISSION && !Shizuku.shouldShowRequestPermissionRationale()) {\n            Shizuku.requestPermission(REQ_CODE)\n            true\n        } else {\n            false\n        }\n    } catch (_: Throwable) {\n        false\n    }\n\n    fun run(id: ShizukuCommandId, packageName: String, rollback: Boolean = false): ShellResult {\n        if (status() != ShizukuStatus.READY) {\n            return ShellResult(false, \"Shizuku is not ready\")\n        }\n        val pair = ShizukuCommands.build(id, packageName)\n        val cmd = if (rollback) pair.rollback else pair.apply\n        return execShell(cmd)\n    }\n\n    private fun execShell(command: String): ShellResult = try {\n        val method = Shizuku::class.java.getDeclaredMethod(\n            \"newProcess\",\n            Array<String>::class.java,\n            Array<String>::class.java,\n            String::class.java,\n        )\n        method.isAccessible = true\n        val process = method.invoke(null, arrayOf(\"sh\", \"-c\", command), null, null) as Process\n        val finished = process.waitFor(TIMEOUT_SEC, TimeUnit.SECONDS)\n        if (!finished) {\n            process.destroy()\n            return ShellResult(false, \"Command timed out\")\n        }\n        val out = BufferedReader(InputStreamReader(process.inputStream)).readText().trim()\n        val err = BufferedReader(InputStreamReader(process.errorStream)).readText().trim()\n        val ok = process.exitValue() == 0\n        ShellResult(ok, (if (ok) out else err).ifBlank { if (ok) \"ok\" else \"exit ${process.exitValue()}\" })\n    } catch (e: Throwable) {\n        ShellResult(false, e.message ?: \"Shizuku execution failed\")\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/core/shizuku/ShizukuCommands.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "fixed",
+    "summary": "Kotlin module: ShizukuCommands",
+    "content": "package dev.keel.launcher.core.shizuku\n\nenum class ShizukuCommandId {\n    SET_HOME_ROLE,\n    GRANT_SECURE_SETTINGS,\n    EXEMPT_DOZE,\n    SET_ANIMATION_HALF,\n    DISABLE_PHANTOM_KILLER,\n    ALLOW_BG_OPS,\n    HYPEROS_NAV_BRIDGE,\n    RESTORE_THREE_BUTTON_NAV,\n    HYPEROS_AUTOSTART_OPS,\n    EXPAND_NOTIFICATIONS,\n    LOCK_SCREEN_SLEEP,\n    COMPILE_SPEED_PROFILE,\n    ENABLE_NOTIFICATION_BADGES,\n    UNLOCK_PEAK_REFRESH,\n}\n\ndata class CommandPair(\n    val apply: String,\n    val rollback: String,\n)\n\n/**\n * Pure, allowlisted command definitions.\n * Package name is strictly validated to prevent shell injection.\n * Note: HyperOS 3.0 blocks native 3rd-party gesture dispatch without root;\n * Keel NEVER hides the nav bar just to show a non-functional gesture pill.\n */\nobject ShizukuCommands {\n    private val pkgRegex = Regex(\"^[a-zA-Z0-9._]+$\")\n\n    fun build(id: ShizukuCommandId, packageName: String): CommandPair {\n        require(pkgRegex.matches(packageName)) { \"Invalid package name\" }\n        return when (id) {\n            ShizukuCommandId.SET_HOME_ROLE -> CommandPair(\n                apply = \"cmd role add-role-holder --user 0 android.app.role.HOME $packageName\",\n                rollback = \"cmd role remove-role-holder --user 0 android.app.role.HOME $packageName\",\n            )\n            ShizukuCommandId.GRANT_SECURE_SETTINGS -> CommandPair(\n                apply = \"pm grant $packageName android.permission.WRITE_SECURE_SETTINGS\",\n                rollback = \"pm revoke $packageName android.permission.WRITE_SECURE_SETTINGS\",\n            )\n            ShizukuCommandId.EXEMPT_DOZE -> CommandPair(\n                apply = \"dumpsys deviceidle whitelist +$packageName && am set-standby-bucket $packageName active\",\n                rollback = \"dumpsys deviceidle whitelist -$packageName && am set-standby-bucket $packageName working_set\",\n            )\n            ShizukuCommandId.SET_ANIMATION_HALF -> CommandPair(\n                apply = \"settings put global window_animation_scale 0.5 && settings put global transition_animation_scale 0.5 && settings put global animator_duration_scale 0.5\",\n                rollback = \"settings put global window_animation_scale 1.0 && settings put global transition_animation_scale 1.0 && settings put global animator_duration_scale 1.0\",\n            )\n            ShizukuCommandId.DISABLE_PHANTOM_KILLER -> CommandPair(\n                apply = \"settings put global settings_enable_monitor_phantom_procs false && device_config put activity_manager max_phantom_processes 2147483647\",\n                rollback = \"settings put global settings_enable_monitor_phantom_procs true && device_config put activity_manager max_phantom_processes 32\",\n            )\n            ShizukuCommandId.ALLOW_BG_OPS -> CommandPair(\n                apply = \"appops set $packageName RUN_IN_BACKGROUND allow && appops set $packageName RUN_ANY_IN_BACKGROUND allow && appops set $packageName SYSTEM_ALERT_WINDOW allow\",\n                rollback = \"appops set $packageName RUN_IN_BACKGROUND default && appops set $packageName RUN_ANY_IN_BACKGROUND default && appops set $packageName SYSTEM_ALERT_WINDOW default\",\n            )\n            ShizukuCommandId.HYPEROS_NAV_BRIDGE -> CommandPair(\n                apply = \"settings put global force_fsg_nav_bar 0 && settings put secure hide_gesture_line 0 && settings put global policy_control null*\",\n                rollback = \"settings put global force_fsg_nav_bar 0 && settings put secure hide_gesture_line 0 && settings put global policy_control null*\",\n            )\n            ShizukuCommandId.RESTORE_THREE_BUTTON_NAV -> CommandPair(\n                apply = \"cmd overlay enable com.android.internal.systemui.navbar.threebutton && settings put global force_fsg_nav_bar 0 && settings put secure hide_gesture_line 0 && settings put global policy_control null*\",\n                rollback = \"cmd overlay enable com.android.internal.systemui.navbar.threebutton && settings put global force_fsg_nav_bar 0\",\n            )\n            ShizukuCommandId.HYPEROS_AUTOSTART_OPS -> CommandPair(\n                apply = \"cmd appops set $packageName 10008 allow && cmd appops set $packageName 10021 allow\",\n                rollback = \"cmd appops set $packageName 10008 default && cmd appops set $packageName 10021 default\",\n            )\n            ShizukuCommandId.EXPAND_NOTIFICATIONS -> CommandPair(\n                apply = \"cmd statusbar expand-notifications\",\n                rollback = \"cmd statusbar collapse\",\n            )\n            ShizukuCommandId.LOCK_SCREEN_SLEEP -> CommandPair(\n                apply = \"input keyevent 223\",\n                rollback = \"input keyevent 224\",\n            )\n            ShizukuCommandId.COMPILE_SPEED_PROFILE -> CommandPair(\n                apply = \"cmd package compile -m speed-profile -f $packageName\",\n                rollback = \"cmd package compile --reset $packageName\",\n            )\n            ShizukuCommandId.ENABLE_NOTIFICATION_BADGES -> CommandPair(\n                apply = \"cmd notification allow_listener $packageName/$packageName.core.notifications.BadgeListenerService && settings put secure notification_badging 1\",\n                rollback = \"cmd notification disallow_listener $packageName/$packageName.core.notifications.BadgeListenerService && settings put secure notification_badging 0\",\n            )\n            ShizukuCommandId.UNLOCK_PEAK_REFRESH -> CommandPair(\n                apply = \"settings put system peak_refresh_rate 120.0 && settings put global window_animation_scale 0.5 && settings put global transition_animation_scale 0.5 && settings put global animator_duration_scale 0.5\",\n                rollback = \"settings delete system peak_refresh_rate && settings put global window_animation_scale 1.0 && settings put global transition_animation_scale 1.0 && settings put global animator_duration_scale 1.0\",\n            )\n        }\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/core/shizuku/ShizukuConnectionPrompt.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "Kotlin module: ShizukuConnectionPrompt",
+    "content": "package dev.keel.launcher.core.shizuku\n\nimport android.app.Activity\nimport android.app.AlertDialog\nimport android.content.Intent\nimport android.provider.Settings\nimport android.widget.Toast\n\n/** Prompts the user with actionable Wireless Debugging steps if Shizuku is missing or stopped. */\nobject ShizukuConnectionPrompt {\n    private const val SHIZUKU_PKG = \"moe.shizuku.privileged.api\"\n\n    fun showIfNeeded(activity: Activity, monitor: ShizukuStatusMonitor): Boolean {\n        val status = ShizukuBridge.status()\n        if (status == ShizukuStatus.READY) return false\n\n        if (status == ShizukuStatus.NEEDS_PERMISSION) {\n            AlertDialog.Builder(activity)\n                .setTitle(\"Allow Shizuku access\")\n                .setMessage(\"Shizuku is running. Grant Keel permission to run reversible OEM fixes (animations, gesture bridge, notification badges).\")\n                .setPositiveButton(\"Request permission\") { _, _ -> ShizukuBridge.requestPermission() }\n                .setNegativeButton(\"Later\", null)\n                .show()\n            return true\n        }\n\n        val installed = monitor.isInstalled()\n        val message = if (installed) {\n            \"Shizuku is installed but not running.\\n\\n1. Open Shizuku\\n2. Tap Start under Wireless Debugging\\n3. Return to Keel to apply one-click fixes.\"\n        } else {\n            \"Shizuku is not installed.\\n\\nInstall moe.shizuku.privileged.api, pair Wireless Debugging once, then reopen Keel Troubleshooting.\"\n        }\n        AlertDialog.Builder(activity)\n            .setTitle(if (installed) \"Start Shizuku\" else \"Install Shizuku\")\n            .setMessage(message)\n            .setPositiveButton(if (installed) \"Open Shizuku\" else \"Developer options\") { _, _ ->\n                openFallback(activity, installed)\n            }\n            .setNegativeButton(\"Continue manually\", null)\n            .show()\n        return true\n    }\n\n    private fun openFallback(activity: Activity, installed: Boolean) {\n        val intent = if (installed) {\n            activity.packageManager.getLaunchIntentForPackage(SHIZUKU_PKG)\n        } else {\n            Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)\n        }\n        try {\n            if (intent != null) activity.startActivity(intent)\n        } catch (_: Exception) {\n            Toast.makeText(activity, \"Open Shizuku manually\", Toast.LENGTH_SHORT).show()\n        }\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/core/shizuku/ShizukuExecutor.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "Kotlin module: ShizukuExecutor",
+    "content": "package dev.keel.launcher.core.shizuku\n\ndata class ExecutionAuditEntry(\n    val commandId: ShizukuCommandId,\n    val rollback: Boolean,\n    val command: String,\n    val ok: Boolean,\n    val output: String,\n    val timestampMs: Long,\n)\n\n/**\n * Secure wrapper for privileged shell execution.\n * Enforces allowlisted IDs, package validation, rollback pairing, and audit history.\n */\nobject ShizukuExecutor {\n    private const val MAX_LOG = 40\n    private val pkgRegex = Regex(\"^[a-zA-Z0-9._]+$\")\n    private val auditLog = ArrayDeque<ExecutionAuditEntry>()\n\n    fun validate(id: ShizukuCommandId, packageName: String, ready: Boolean): String? {\n        if (!pkgRegex.matches(packageName)) return \"Rejected invalid package name\"\n        val pair = ShizukuCommands.build(id, packageName)\n        if (pair.apply.isBlank() || pair.rollback.isBlank()) return \"Missing rollback command\"\n        if (!ready) return \"Shizuku is not connected or authorized\"\n        return null\n    }\n\n    fun execute(\n        id: ShizukuCommandId,\n        packageName: String,\n        rollback: Boolean = false,\n        dryRun: Boolean = false,\n    ): ShellResult {\n        val ready = ShizukuBridge.status() == ShizukuStatus.READY\n        val error = validate(id, packageName, ready || dryRun)\n        if (error != null) return ShellResult(false, error)\n\n        val pair = ShizukuCommands.build(id, packageName)\n        val cmd = if (rollback) pair.rollback else pair.apply\n        val result = if (dryRun) {\n            ShellResult(true, \"dry-run: $cmd\")\n        } else {\n            ShizukuBridge.run(id, packageName, rollback)\n        }\n        record(ExecutionAuditEntry(id, rollback, cmd, result.ok, result.output, System.currentTimeMillis()))\n        return result\n    }\n\n    fun history(): List<ExecutionAuditEntry> = auditLog.toList()\n\n    private fun record(entry: ExecutionAuditEntry) {\n        auditLog.addFirst(entry)\n        while (auditLog.size > MAX_LOG) auditLog.removeLast()\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/core/shizuku/ShizukuStatusMonitor.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "Kotlin module: ShizukuStatusMonitor",
+    "content": "package dev.keel.launcher.core.shizuku\n\nimport android.content.Context\nimport android.content.pm.PackageManager\nimport rikka.shizuku.Shizuku\n\n/** Automatically checks Shizuku installation, binder liveness, and permission grant. */\nclass ShizukuStatusMonitor(private val context: Context) {\n    private val pkg = \"moe.shizuku.privileged.api\"\n    private var lastStatus: ShizukuStatus = ShizukuStatus.NOT_RUNNING\n\n    private val binderReceived = Shizuku.OnBinderReceivedListener { notifyChanged() }\n    private val binderDead = Shizuku.OnBinderDeadListener { notifyChanged() }\n    private val permissionListener = Shizuku.OnRequestPermissionResultListener { _, _ -> notifyChanged() }\n    private var callback: ((ShizukuStatus) -> Unit)? = null\n\n    fun isInstalled(): Boolean = try {\n        context.packageManager.getPackageInfo(pkg, 0)\n        true\n    } catch (_: PackageManager.NameNotFoundException) {\n        false\n    }\n\n    fun start(onChanged: (ShizukuStatus) -> Unit) {\n        callback = onChanged\n        try {\n            Shizuku.addBinderReceivedListenerSticky(binderReceived)\n            Shizuku.addBinderDeadListener(binderDead)\n            Shizuku.addRequestPermissionResultListener(permissionListener)\n        } catch (_: Throwable) {\n            // Shizuku service unavailable\n        }\n        onChanged(ShizukuBridge.status())\n    }\n\n    fun stop() {\n        callback = null\n        try {\n            Shizuku.removeBinderReceivedListener(binderReceived)\n            Shizuku.removeBinderDeadListener(binderDead)\n            Shizuku.removeRequestPermissionResultListener(permissionListener)\n        } catch (_: Throwable) {\n            // ignore\n        }\n    }\n\n    private fun notifyChanged() {\n        val next = ShizukuBridge.status()\n        if (next != lastStatus) {\n            lastStatus = next\n            callback?.invoke(next)\n        }\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/core/theme/ThemeEngine.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "new",
+    "summary": "7 real themes incl. Material You (API 31+), Liquid Glass, AMOLED & blur",
+    "content": "package dev.keel.launcher.core.theme\n\nimport android.content.Context\nimport android.graphics.Color\nimport android.graphics.RenderEffect\nimport android.graphics.Shader\nimport android.graphics.drawable.GradientDrawable\nimport android.os.Build\nimport android.view.View\nimport dev.keel.launcher.core.healer.KeelConfig\nimport dev.keel.launcher.core.healer.ThemeMode\n\ndata class KeelPalette(\n    val bg: Int,\n    val surface: Int,\n    val card: Int,\n    val border: Int,\n    val text: Int,\n    val textDim: Int,\n    val accent: Int,\n    val onAccent: Int,\n)\n\n/** Real theming engine: 7 themes including Android 12+ Material You dynamic colors, glass, AMOLED & high contrast. */\nobject ThemeEngine {\n    val ACCENT_PRESETS = listOf(\n        \"#FFB84D\" to \"Keel Amber\",\n        \"#60A5FA\" to \"Sky Blue\",\n        \"#34D399\" to \"Emerald\",\n        \"#F472B6\" to \"Coral Rose\",\n        \"#A78BFA\" to \"Lavender\",\n        \"#F8FAFC\" to \"Mono White\",\n    )\n\n    fun resolve(ctx: Context, config: KeelConfig): KeelPalette {\n        val mode = ThemeMode.entries.firstOrNull { it.name == config.themeMode } ?: ThemeMode.ADAPTIVE\n        val customAccent = parseColor(config.accentHex, 0xFFFFB84D.toInt())\n        val dynamicAccent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {\n            try { ctx.getColor(android.R.color.system_accent1_400) } catch (_: Exception) { customAccent }\n        } else customAccent\n        val alpha = ((config.drawerAlpha.coerceIn(55, 100) / 100f) * 255).toInt()\n\n        val base = when (mode) {\n            ThemeMode.AMOLED -> KeelPalette(\n                bg = withAlpha(0x000000, alpha),\n                surface = 0xFF000000.toInt(),\n                card = 0xFF0D0D0F.toInt(),\n                border = 0xFF26262C.toInt(),\n                text = 0xFFFFFFFF.toInt(),\n                textDim = 0xFF9CA3AF.toInt(),\n                accent = customAccent,\n                onAccent = 0xFF09090B.toInt(),\n            )\n            ThemeMode.MATERIAL_YOU -> {\n                val n1 = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {\n                    try { ctx.getColor(android.R.color.system_neutral1_900) } catch (_: Exception) { 0xFF101521.toInt() }\n                } else 0xFF101521.toInt()\n                KeelPalette(\n                    bg = withAlpha(n1 and 0xFFFFFF, alpha),\n                    surface = n1,\n                    card = lighten(n1, 0.08f),\n                    border = lighten(n1, 0.18f),\n                    text = 0xFFF8FAFC.toInt(),\n                    textDim = 0xFFB5C0D4.toInt(),\n                    accent = dynamicAccent,\n                    onAccent = 0xFF0E1330.toInt(),\n                )\n            }\n            ThemeMode.LIQUID_GLASS -> KeelPalette(\n                bg = withAlpha(0x0E1528, (alpha * 0.88f).toInt().coerceIn(130, 240)),\n                surface = 0xCC111931.toInt(),\n                card = 0xAA192440.toInt(),\n                border = 0x558FA8D8,\n                text = 0xFFFFFFFF.toInt(),\n                textDim = 0xFFD0DAF0.toInt(),\n                accent = customAccent,\n                onAccent = 0xFF0B1020.toInt(),\n            )\n            ThemeMode.FROSTED -> KeelPalette(\n                bg = withAlpha(0x111728, alpha),\n                surface = 0xEB111728.toInt(),\n                card = 0xFF18223A.toInt(),\n                border = 0xFF334466.toInt(),\n                text = 0xFFF8FAFC.toInt(),\n                textDim = 0xFFB0BDD4.toInt(),\n                accent = customAccent,\n                onAccent = 0xFF0E1330.toInt(),\n            )\n            ThemeMode.MONOCHROME -> KeelPalette(\n                bg = withAlpha(0x0A0A0A, alpha),\n                surface = 0xFF0A0A0A.toInt(),\n                card = 0xFF171717.toInt(),\n                border = 0xFF404040.toInt(),\n                text = 0xFFFFFFFF.toInt(),\n                textDim = 0xFFD4D4D8.toInt(),\n                accent = 0xFFFFFFFF.toInt(),\n                onAccent = 0xFF09090B.toInt(),\n            )\n            ThemeMode.PIXEL -> KeelPalette(\n                bg = withAlpha(0x13161F, alpha),\n                surface = 0xFF13161F.toInt(),\n                card = 0xFF1D2230.toInt(),\n                border = 0xFF2D3548.toInt(),\n                text = 0xFFF3F4F6.toInt(),\n                textDim = 0xFFB4BDCB.toInt(),\n                accent = dynamicAccent,\n                onAccent = 0xFF0E1330.toInt(),\n            )\n            ThemeMode.ADAPTIVE -> KeelPalette(\n                bg = withAlpha(0x0B0F1A, alpha),\n                surface = 0xFF0B0F1A.toInt(),\n                card = 0xFF111728.toInt(),\n                border = 0xFF26324B.toInt(),\n                text = 0xFFF1F5F9.toInt(),\n                textDim = 0xFF9FB0CC.toInt(),\n                accent = customAccent,\n                onAccent = 0xFF0E1330.toInt(),\n            )\n        }\n        return if (config.highContrast) {\n            base.copy(border = 0xFFE2E8F0.toInt(), text = 0xFFFFFFFF.toInt(), textDim = 0xFFE2E8F0.toInt())\n        } else base\n    }\n\n    fun dockBackground(ctx: Context, config: KeelConfig, palette: KeelPalette): GradientDrawable {\n        val density = ctx.resources.displayMetrics.density\n        val radius = config.dockRadiusDp * density\n        val (fill, stroke) = when (config.dockStyle) {\n            \"TRANSPARENT\" -> Color.TRANSPARENT to Color.TRANSPARENT\n            \"AMOLED\" -> 0xE6000000.toInt() to 0x55FFFFFF\n            \"SOLID\" -> palette.card to palette.border\n            else -> withAlpha(palette.card and 0xFFFFFF, 0xCC) to withAlpha(0xFFFFFF, 0x26)\n        }\n        return GradientDrawable().apply {\n            cornerRadius = radius\n            setColor(fill)\n            if (stroke != Color.TRANSPARENT) setStroke((1 * density).toInt().coerceAtLeast(1), stroke)\n        }\n    }\n\n    fun applyBlurIfSupported(target: View, radiusPx: Int, reducedMotion: Boolean) {\n        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {\n            target.setRenderEffect(\n                if (radiusPx > 0 && !reducedMotion) {\n                    val r = radiusPx.coerceIn(1, 32).toFloat()\n                    RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP)\n                } else null\n            )\n        }\n    }\n\n    fun parseColor(hex: String, fallback: Int): Int = try {\n        Color.parseColor(hex)\n    } catch (_: Exception) {\n        fallback\n    }\n\n    private fun withAlpha(rgb: Int, alpha: Int): Int = (alpha.coerceIn(0, 255) shl 24) or (rgb and 0xFFFFFF)\n\n    private fun lighten(color: Int, amount: Float): Int {\n        val r = (Color.red(color) + (255 - Color.red(color)) * amount).toInt().coerceIn(0, 255)\n        val g = (Color.green(color) + (255 - Color.green(color)) * amount).toInt().coerceIn(0, 255)\n        val b = (Color.blue(color) + (255 - Color.blue(color)) * amount).toInt().coerceIn(0, 255)\n        return Color.rgb(r, g, b)\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/core/update/UpdateChecker.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "Opt-in HTTPS GitHub Releases updater with strict owner/repo validation",
+    "content": "package dev.keel.launcher.core.update\n\nimport android.content.Context\nimport org.json.JSONObject\nimport java.net.HttpURLConnection\nimport java.net.URL\n\ndata class UpdateCheckResult(\n    val ok: Boolean,\n    val hasUpdate: Boolean,\n    val releaseName: String,\n    val apkUrl: String?,\n    val releaseUrl: String?,\n    val message: String,\n)\n\n/** Opt-in single-repo GitHub Releases checker with strict owner/repo validation. */\nobject UpdateChecker {\n    private const val PREFS = \"keel_updater\"\n    private const val KEY_REPO = \"github_repo\"\n    const val DEFAULT_REPO = \"\"\n    private val REPO_PATTERN = Regex(\"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$\")\n    private val VERSION_PART = Regex(\"[^0-9]\")\n\n    fun normalizeRepo(raw: String): String? {\n        val cleaned = raw.trim()\n            .removePrefix(\"https://github.com/\")\n            .removePrefix(\"http://github.com/\")\n            .removePrefix(\"github.com/\")\n            .removeSuffix(\".git\")\n            .trim('/')\n        return if (REPO_PATTERN.matches(cleaned)) cleaned else null\n    }\n\n    fun getSavedRepo(ctx: Context): String {\n        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)\n        val saved = prefs.getString(KEY_REPO, null)\n        return normalizeRepo(saved ?: DEFAULT_REPO) ?: \"\"\n    }\n\n    fun saveRepo(ctx: Context, raw: String): Boolean {\n        val normalized = normalizeRepo(raw) ?: return false\n        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_REPO, normalized).apply()\n        return true\n    }\n\n    fun clearRepo(ctx: Context) {\n        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_REPO, \"\").apply()\n    }\n\n    /** Returns true when latestTag is strictly newer than currentVersion (semver digits). */\n    fun isNewerVersion(currentVersion: String, latestTag: String): Boolean {\n        val cur = parseParts(currentVersion)\n        val lat = parseParts(latestTag)\n        if (cur.isEmpty() || lat.isEmpty()) return false\n        val len = maxOf(cur.size, lat.size)\n        for (i in 0 until len) {\n            val a = cur.getOrElse(i) { 0 }\n            val b = lat.getOrElse(i) { 0 }\n            if (b != a) return b > a\n        }\n        return false\n    }\n\n    private fun parseParts(raw: String): List<Int> {\n        val core = raw.trim().removePrefix(\"v\").removePrefix(\"V\").split(\"-\", \" \").firstOrNull() ?: return emptyList()\n        return core.split(\".\").mapNotNull { it.replace(VERSION_PART, \"\").toIntOrNull() }\n    }\n\n    fun parseReleaseJson(jsonText: String, currentVersion: String): UpdateCheckResult = try {\n        val obj = JSONObject(jsonText)\n        val tag = obj.optString(\"tag_name\", \"\").trim()\n        val name = obj.optString(\"name\", tag.ifEmpty { \"latest\" }).trim()\n        val htmlUrl = obj.optString(\"html_url\", \"\").takeIf { it.startsWith(\"https://github.com/\") }\n        val published = obj.optString(\"published_at\", \"\").take(10)\n        var apkUrl: String? = null\n        val assets = obj.optJSONArray(\"assets\")\n        if (assets != null) {\n            for (i in 0 until assets.length()) {\n                val asset = assets.optJSONObject(i) ?: continue\n                val assetName = asset.optString(\"name\", \"\")\n                val dl = asset.optString(\"browser_download_url\", \"\")\n                if (assetName.endsWith(\".apk\", ignoreCase = true) && dl.startsWith(\"https://github.com/\")) {\n                    apkUrl = dl\n                    break\n                }\n            }\n        }\n        val semverNewer = isNewerVersion(currentVersion, tag) || isNewerVersion(currentVersion, name)\n        val rolling = tag.equals(\"latest\", ignoreCase = true)\n        val msg = when {\n            semverNewer -> \"New version ${name} is ready (${published.ifEmpty { \"GitHub Release\" }}).\"\n            rolling -> \"Rolling release ${name} published ${published.ifEmpty { \"recently\" }}. Tap to download the latest build.\"\n            else -> \"You are on ${currentVersion}. Latest release is ${name}.\"\n        }\n        UpdateCheckResult(\n            ok = true,\n            hasUpdate = semverNewer || rolling,\n            releaseName = name,\n            apkUrl = apkUrl,\n            releaseUrl = htmlUrl,\n            message = msg,\n        )\n    } catch (e: Exception) {\n        UpdateCheckResult(false, false, \"\", null, null, \"Could not parse GitHub release response.\")\n    }\n\n    fun checkLatest(repoSlug: String, currentVersion: String): UpdateCheckResult {\n        val slug = normalizeRepo(repoSlug)\n            ?: return UpdateCheckResult(false, false, \"\", null, null, \"Invalid repo. Use owner/repo format.\")\n        var conn: HttpURLConnection? = null\n        return try {\n            val endpoint = URL(\"https://api.github.com/repos/${slug}/releases/latest\")\n            conn = (endpoint.openConnection() as HttpURLConnection).apply {\n                requestMethod = \"GET\"\n                connectTimeout = 8000\n                readTimeout = 8000\n                setRequestProperty(\"Accept\", \"application/vnd.github+json\")\n                setRequestProperty(\"User-Agent\", \"KeelLauncher/${currentVersion}\")\n            }\n            val code = conn.responseCode\n            if (code !in 200..299) {\n                val hint = if (code == 404) \"No GitHub Release published yet in ${slug}.\" else \"GitHub returned HTTP ${code}.\"\n                return UpdateCheckResult(false, false, \"\", null, \"https://github.com/${slug}/releases\", hint)\n            }\n            val body = conn.inputStream.bufferedReader().use { it.readText() }\n            parseReleaseJson(body, currentVersion)\n        } catch (e: Exception) {\n            UpdateCheckResult(false, false, \"\", null, \"https://github.com/${slug}/releases\", \"Network check failed: ${e.javaClass.simpleName}\")\n        } finally {\n            conn?.disconnect()\n        }\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/core/widgets/WidgetPlacement.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "new",
+    "summary": "Persistent native AppWidgetHost widget placement model",
+    "content": "package dev.keel.launcher.core.widgets\n\nimport org.json.JSONArray\nimport org.json.JSONObject\n\n/** Persistent placement metadata for a real Android AppWidgetHost widget. */\ndata class WidgetPlacement(\n    val appWidgetId: Int,\n    val pageIndex: Int = 0,\n    val heightDp: Int = 140,\n    val label: String = \"Widget\",\n) {\n    fun toJson(): JSONObject = JSONObject()\n        .put(\"id\", appWidgetId)\n        .put(\"page\", pageIndex.coerceAtLeast(0))\n        .put(\"heightDp\", heightDp.coerceIn(72, 420))\n        .put(\"label\", label.take(32))\n\n    companion object {\n        fun fromJson(obj: JSONObject): WidgetPlacement? {\n            val id = obj.optInt(\"id\", -1)\n            if (id < 0) return null\n            return WidgetPlacement(\n                appWidgetId = id,\n                pageIndex = obj.optInt(\"page\", 0).coerceAtLeast(0),\n                heightDp = obj.optInt(\"heightDp\", 140).coerceIn(72, 420),\n                label = obj.optString(\"label\", \"Widget\").take(32),\n            )\n        }\n\n        fun toJsonArray(list: List<WidgetPlacement>): JSONArray =\n            JSONArray().apply { list.forEach { put(it.toJson()) } }\n\n        fun fromJsonArray(arr: JSONArray?): List<WidgetPlacement> {\n            if (arr == null) return emptyList()\n            return (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(::fromJson) }\n        }\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/health/HealthActivity.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "fixed",
+    "summary": "Kotlin module: HealthActivity",
+    "content": "package dev.keel.launcher.health\n\nimport android.app.Activity\nimport android.content.ClipData\nimport android.content.ClipboardManager\nimport android.content.Intent\nimport android.os.Bundle\nimport android.view.View\nimport android.widget.Button\nimport android.widget.LinearLayout\nimport android.widget.TextView\nimport android.widget.Toast\nimport androidx.core.content.ContextCompat\nimport androidx.core.view.ViewCompat\nimport androidx.core.view.WindowCompat\nimport androidx.core.view.WindowInsetsCompat\nimport dev.keel.launcher.KeelApp\nimport dev.keel.launcher.R\nimport dev.keel.launcher.core.compat.DeviceProfile\nimport dev.keel.launcher.core.compat.OemFixCatalog\nimport dev.keel.launcher.core.health.Check\nimport dev.keel.launcher.core.health.DebugReport\nimport dev.keel.launcher.core.health.HealthChecks\nimport dev.keel.launcher.core.health.Status\nimport dev.keel.launcher.core.shizuku.ShizukuBridge\nimport dev.keel.launcher.core.shizuku.ShizukuStatus\nimport dev.keel.launcher.home.HomeActivity\nimport dev.keel.launcher.settings.KeelSettingsActivity\n\n/** Styled health, setup, navigation diagnostic & quick-action hub. */\nclass HealthActivity : Activity() {\n    private val profile by lazy { DeviceProfile.detect() }\n    private val guard get() = (application as KeelApp).crashGuard\n\n    override fun onCreate(savedInstanceState: Bundle?) {\n        super.onCreate(savedInstanceState)\n        WindowCompat.setDecorFitsSystemWindows(window, false)\n        setContentView(R.layout.activity_health)\n\n        val content = findViewById<View>(R.id.healthContent)\n        val basePad = (20 * resources.displayMetrics.density).toInt()\n        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.healthRoot)) { _, insets ->\n            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())\n            content.setPadding(\n                basePad + bars.left,\n                basePad + bars.top,\n                basePad + bars.right,\n                basePad * 2 + bars.bottom,\n            )\n            insets\n        }\n\n        findViewById<Button>(R.id.setDefault).setOnClickListener {\n            when (ShizukuBridge.status()) {\n                ShizukuStatus.READY -> applyAllShizukuFixes()\n                ShizukuStatus.NEEDS_PERMISSION -> ShizukuBridge.requestPermission()\n                ShizukuStatus.NOT_RUNNING ->\n                    HealthChecks.startFirstWorking(this, HealthChecks.run(this, profile).first().fixIntents)\n            }\n        }\n        findViewById<Button>(R.id.openHome).setOnClickListener {\n            startActivity(Intent(this, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))\n        }\n        findViewById<Button>(R.id.openSettings).setOnClickListener {\n            startActivity(Intent(this, KeelSettingsActivity::class.java))\n        }\n        findViewById<Button>(R.id.openTroubleshoot).setOnClickListener {\n            startActivity(Intent(this, TroubleshootActivity::class.java))\n        }\n        findViewById<Button>(R.id.copyReport).setOnClickListener {\n            val report = DebugReport.build(this, profile, HealthChecks.run(this, profile), guard)\n            getSystemService(ClipboardManager::class.java)\n                ?.setPrimaryClip(ClipData.newPlainText(\"Keel report\", report))\n            Toast.makeText(this, \"Copied debug report.\", Toast.LENGTH_SHORT).show()\n        }\n        findViewById<Button>(R.id.exitSafe).setOnClickListener {\n            guard.exitSafeMode()\n            render()\n        }\n    }\n\n    override fun onResume() {\n        super.onResume()\n        render()\n    }\n\n    private fun applyAllShizukuFixes() {\n        var applied = 0\n        OemFixCatalog.forFamily(profile.family).forEach { rule ->\n            if (ShizukuBridge.run(rule.commandId, packageName).ok) applied += 1\n        }\n        Toast.makeText(this, \"Applied $applied Shizuku fixes.\", Toast.LENGTH_SHORT).show()\n        render()\n    }\n\n    private fun render() {\n        findViewById<TextView>(R.id.deviceInfo).text = profile.summary()\n        val safe = guard.isSafeMode\n        val safeInfo = findViewById<TextView>(R.id.safeInfo)\n        safeInfo.visibility = if (safe) View.VISIBLE else View.GONE\n        safeInfo.text = if (safe) \"Safe mode is ON.\\n${guard.lastCrash ?: \"\"}\" else \"\"\n        findViewById<Button>(R.id.exitSafe).visibility = if (safe) View.VISIBLE else View.GONE\n\n        findViewById<Button>(R.id.setDefault).text = when (ShizukuBridge.status()) {\n            ShizukuStatus.READY -> getString(R.string.btn_apply_shizuku)\n            ShizukuStatus.NEEDS_PERMISSION -> getString(R.string.btn_grant_shizuku)\n            ShizukuStatus.NOT_RUNNING -> getString(R.string.btn_set_default)\n        }\n\n        val list = findViewById<LinearLayout>(R.id.list)\n        list.removeAllViews()\n        HealthChecks.run(this, profile).forEach { list.addView(row(list, it)) }\n    }\n\n    private fun row(parent: LinearLayout, check: Check): View {\n        val view = layoutInflater.inflate(R.layout.item_check, parent, false)\n        val badgeView = view.findViewById<TextView>(R.id.checkStatus)\n        val (label, colorRes) = when (check.status) {\n            Status.OK -> \"OK\" to R.color.keel_green\n            Status.WARN -> \"Action needed\" to R.color.keel_amber\n            Status.INFO -> \"Info\" to R.color.keel_text_dim\n        }\n        badgeView.text = label\n        badgeView.setTextColor(ContextCompat.getColor(this, colorRes))\n        view.findViewById<TextView>(R.id.checkTitle).text = check.title\n        view.findViewById<TextView>(R.id.checkDetail).text = check.detail\n        val fix = view.findViewById<Button>(R.id.checkFix)\n        if (check.status != Status.OK && (check.fixIntents.isNotEmpty() || check.shizukuCommand != null)) {\n            fix.visibility = View.VISIBLE\n            fix.setOnClickListener {\n                val cmd = check.shizukuCommand\n                if (cmd != null && ShizukuBridge.status() == ShizukuStatus.READY) {\n                    val res = ShizukuBridge.run(cmd, packageName)\n                    Toast.makeText(this, res.output, Toast.LENGTH_SHORT).show()\n                    render()\n                } else if (!HealthChecks.startFirstWorking(this, check.fixIntents)) {\n                    Toast.makeText(this, \"Open this setting manually\", Toast.LENGTH_SHORT).show()\n                }\n            }\n        }\n        return view\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/health/TroubleshootActivity.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "Kotlin module: TroubleshootActivity",
+    "content": "package dev.keel.launcher.health\n\nimport android.app.Activity\nimport android.os.Bundle\nimport android.os.PowerManager\nimport android.provider.Settings\nimport android.view.View\nimport android.widget.Button\nimport android.widget.LinearLayout\nimport android.widget.TextView\nimport android.widget.Toast\nimport androidx.core.view.ViewCompat\nimport androidx.core.view.WindowCompat\nimport androidx.core.view.WindowInsetsCompat\nimport dev.keel.launcher.R\nimport dev.keel.launcher.core.compat.DeviceProfile\nimport dev.keel.launcher.core.compat.NavigationDiagnostics\nimport dev.keel.launcher.core.health.TroubleshootDetector\nimport dev.keel.launcher.core.shizuku.ShizukuBridge\nimport dev.keel.launcher.core.shizuku.ShizukuConnectionPrompt\nimport dev.keel.launcher.core.shizuku.ShizukuExecutor\nimport dev.keel.launcher.core.shizuku.ShizukuStatus\nimport dev.keel.launcher.core.shizuku.ShizukuStatusMonitor\n\n/** Dedicated troubleshooting dashboard with honest navigation diagnostics & Shizuku fix cards. */\nclass TroubleshootActivity : Activity() {\n    private val profile by lazy { DeviceProfile.detect() }\n    private lateinit var monitor: ShizukuStatusMonitor\n\n    override fun onCreate(savedInstanceState: Bundle?) {\n        super.onCreate(savedInstanceState)\n        WindowCompat.setDecorFitsSystemWindows(window, false)\n        setContentView(R.layout.activity_troubleshoot)\n        monitor = ShizukuStatusMonitor(this)\n\n        val content = findViewById<View>(R.id.troubleshootContent)\n        val basePad = (20 * resources.displayMetrics.density).toInt()\n        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.troubleshootRoot)) { _, insets ->\n            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())\n            content.setPadding(\n                basePad + bars.left,\n                basePad + bars.top,\n                basePad + bars.right,\n                basePad * 2 + bars.bottom,\n            )\n            insets\n        }\n\n        findViewById<Button>(R.id.btnCheckShizuku).setOnClickListener {\n            if (!ShizukuConnectionPrompt.showIfNeeded(this, monitor)) {\n                Toast.makeText(this, \"Shizuku is connected and ready\", Toast.LENGTH_SHORT).show()\n            }\n            render()\n        }\n    }\n\n    override fun onStart() {\n        super.onStart()\n        monitor.start { runOnUiThread { render() } }\n    }\n\n    override fun onStop() {\n        monitor.stop()\n        super.onStop()\n    }\n\n    private fun render() {\n        val status = ShizukuBridge.status()\n        val diag = NavigationDiagnostics.inspect(this, profile)\n        findViewById<TextView>(R.id.shizukuStatus).text = buildString {\n            appendLine(when (status) {\n                ShizukuStatus.READY -> \"Shizuku: Connected & authorized\"\n                ShizukuStatus.NEEDS_PERMISSION -> \"Shizuku: Running — permission needed\"\n                ShizukuStatus.NOT_RUNNING -> \"Shizuku: Not running (optional)\"\n            })\n            append(\"Navigation: ${diag.statusLabel} — ${diag.detail}\")\n        }\n\n        val pm = getSystemService(PowerManager::class.java)\n        val batteryRestricted = pm?.isIgnoringBatteryOptimizations(packageName) != true\n        val animOff = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f\n        val listeners = Settings.Secure.getString(contentResolver, \"enabled_notification_listeners\").orEmpty()\n        val badgesDisabled = !listeners.contains(packageName)\n\n        val list = findViewById<LinearLayout>(R.id.troubleshootList)\n        list.removeAllViews()\n        TroubleshootDetector.detect(profile, animOff, badgesDisabled, batteryRestricted).forEach { item ->\n            val row = layoutInflater.inflate(R.layout.item_check, list, false)\n            row.findViewById<TextView>(R.id.checkTitle).text = item.title\n            row.findViewById<TextView>(R.id.checkStatus).text = \"Fixable\"\n            row.findViewById<TextView>(R.id.checkDetail).text = item.reason\n            val fixBtn = row.findViewById<Button>(R.id.checkFix)\n            fixBtn.visibility = View.VISIBLE\n            fixBtn.setOnClickListener {\n                if (ShizukuConnectionPrompt.showIfNeeded(this, monitor)) return@setOnClickListener\n                val res = ShizukuExecutor.execute(item.commandId, packageName)\n                Toast.makeText(this, res.output, Toast.LENGTH_SHORT).show()\n                render()\n            }\n            list.addView(row)\n        }\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/home/AppAdapter.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "Kotlin module: AppAdapter",
+    "content": "package dev.keel.launcher.home\n\nimport android.graphics.drawable.GradientDrawable\nimport android.view.Gravity\nimport android.view.LayoutInflater\nimport android.view.View\nimport android.view.ViewGroup\nimport android.widget.FrameLayout\nimport android.widget.ImageView\nimport android.widget.TextView\nimport androidx.recyclerview.widget.DiffUtil\nimport androidx.recyclerview.widget.RecyclerView\nimport dev.keel.launcher.R\nimport dev.keel.launcher.core.healer.IconShape\nimport dev.keel.launcher.core.healer.KeelConfig\nimport dev.keel.launcher.core.icons.IconPackEngine\nimport dev.keel.launcher.core.notifications.BadgeListenerService\nimport dev.keel.launcher.core.theme.ThemeEngine\nimport dev.keel.launcher.ui.IconShapeMask\n\n/** Full-featured app icon adapter supporting icon packs, custom icons, monochrome/themed, sizing, per-app hidden labels & custom badges. */\nclass AppAdapter(\n    private val onClick: (AppEntry) -> Unit,\n    private val onLongClick: (View, AppEntry) -> Unit,\n) : RecyclerView.Adapter<AppAdapter.VH>() {\n\n    private var items: List<AppEntry> = emptyList()\n    private var cfg: KeelConfig = KeelConfig()\n    private var accentColor: Int = 0xFFFFB84D.toInt()\n    private var textColor: Int = 0xFFF1F5F9.toInt()\n\n    fun applyConfig(next: KeelConfig, accent: Int, labelColor: Int) {\n        val changed = next != cfg || accent != accentColor || labelColor != textColor\n        cfg = next\n        accentColor = accent\n        textColor = labelColor\n        if (changed && items.isNotEmpty()) notifyItemRangeChanged(0, items.size)\n    }\n\n    fun submit(list: List<AppEntry>) {\n        val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {\n            override fun getOldListSize(): Int = items.size\n            override fun getNewListSize(): Int = list.size\n            override fun areItemsTheSame(o: Int, n: Int): Boolean =\n                items[o].component == list[n].component\n            override fun areContentsTheSame(o: Int, n: Int): Boolean =\n                items[o].label == list[n].label && items[o].pkg == list[n].pkg\n        })\n        items = list\n        diff.dispatchUpdatesTo(this)\n    }\n\n    class VH(view: View) : RecyclerView.ViewHolder(view) {\n        val iconFrame: FrameLayout = view.findViewById(R.id.iconFrame)\n        val icon: ImageView = view.findViewById(R.id.icon)\n        val badge: TextView = view.findViewById(R.id.badge)\n        val label: TextView = view.findViewById(R.id.label)\n    }\n\n    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH =\n        VH(LayoutInflater.from(parent.context).inflate(R.layout.item_app, parent, false))\n\n    override fun getItemCount(): Int = items.size\n\n    override fun onBindViewHolder(holder: VH, position: Int) {\n        val app = items[position]\n        val ctx = holder.itemView.context\n        val d = ctx.resources.displayMetrics.density\n        val shape = IconShape.entries.firstOrNull { it.name == cfg.iconShape } ?: IconShape.SQUIRCLE\n\n        val sizeDp = cfg.customIconSizes[app.pkg] ?: cfg.iconSizeDp\n        val px = (sizeDp.coerceIn(34, 72) * d).toInt()\n        holder.iconFrame.layoutParams = holder.iconFrame.layoutParams.apply {\n            width = px + (6 * d).toInt()\n            height = px + (6 * d).toInt()\n        }\n        holder.icon.layoutParams = (holder.icon.layoutParams as FrameLayout.LayoutParams).apply {\n            width = px\n            height = px\n            gravity = Gravity.CENTER\n        }\n\n        val resolved = IconPackEngine.resolve(ctx, app.pkg, app.component.flattenToShortString(), cfg.iconPackPkg, app.icon)\n        holder.icon.setImageDrawable(resolved)\n        IconShapeMask.apply(holder.icon, shape)\n        IconPackEngine.applyTreatment(holder.icon, cfg.monochromeIcons, cfg.themedIcons, accentColor)\n\n        val hideThisLabel = !cfg.showLabels || app.pkg in cfg.hiddenLabelPkgs\n        holder.label.visibility = if (hideThisLabel) View.GONE else View.VISIBLE\n        holder.label.text = cfg.customLabels[app.pkg]?.takeIf { it.isNotBlank() } ?: app.label\n        holder.label.setTextColor(textColor)\n        holder.label.textSize = (cfg.labelSizeSp * (cfg.textScale / 100f)).coerceIn(9f, 18f)\n\n        val unread = if (cfg.showBadges) BadgeListenerService.unreadCount(app.pkg) else 0\n        if (unread > 0) {\n            holder.badge.visibility = View.VISIBLE\n            val bSize = (cfg.badgeSizeDp.coerceIn(8, 24) * d).toInt()\n            val dot = cfg.badgeStyle == \"DOT\"\n            holder.badge.text = if (dot) \"\" else if (unread > 99) \"99+\" else unread.toString()\n            holder.badge.minWidth = if (dot) (10 * d).toInt() else bSize\n            holder.badge.layoutParams = (holder.badge.layoutParams as FrameLayout.LayoutParams).apply {\n                height = if (dot) (10 * d).toInt() else bSize\n                width = if (dot) (10 * d).toInt() else FrameLayout.LayoutParams.WRAP_CONTENT\n                gravity = when (cfg.badgePosition) {\n                    \"TOP_LEFT\" -> Gravity.TOP or Gravity.START\n                    \"BOTTOM_RIGHT\" -> Gravity.BOTTOM or Gravity.END\n                    else -> Gravity.TOP or Gravity.END\n                }\n            }\n            val bgColor = ThemeEngine.parseColor(cfg.badgeColorHex, accentColor)\n            holder.badge.background = GradientDrawable().apply {\n                cornerRadius = bSize.toFloat()\n                setColor(bgColor)\n            }\n        } else {\n            holder.badge.visibility = View.GONE\n        }\n\n        holder.itemView.contentDescription = holder.label.text\n        holder.itemView.setOnClickListener {\n            if (!cfg.reducedMotion) {\n                holder.icon.animate().scaleX(0.90f).scaleY(0.90f).setDuration(60).withEndAction {\n                    holder.icon.animate().scaleX(1f).scaleY(1f).setDuration(90).start()\n                    onClick(app)\n                }.start()\n            } else onClick(app)\n        }\n        holder.itemView.setOnLongClickListener {\n            onLongClick(it, app)\n            true\n        }\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/home/AppCustomizeDialog.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "Per-app icon/name/size/hide-label/category/favorite/folder/dock/info/uninstall",
+    "content": "package dev.keel.launcher.home\n\nimport android.app.Activity\nimport android.app.AlertDialog\nimport android.content.Intent\nimport android.net.Uri\nimport android.provider.Settings\nimport android.widget.EditText\nimport android.widget.Toast\nimport dev.keel.launcher.core.apps.AppCategories\nimport dev.keel.launcher.core.folders.FolderStore\nimport dev.keel.launcher.core.healer.KeelConfig\nimport dev.keel.launcher.core.icons.IconPackEngine\n\n/** Complete per-app customization sheet: rename, icon size, image import, hide label, category, favorite, folder, dock, home, info & uninstall. */\nobject AppCustomizeDialog {\n    fun show(\n        activity: Activity,\n        app: AppEntry,\n        config: KeelConfig,\n        currentPage: Int = 0,\n        onPickCustomIcon: (pkg: String) -> Unit = {},\n        onSave: (KeelConfig) -> Unit,\n    ) {\n        val inDock = app.pkg in config.dock\n        val inHome = config.effectivePages().any { app.pkg in it }\n        val isFav = app.pkg in config.favoritePkgs\n        val labelHidden = app.pkg in config.hiddenLabelPkgs\n        val curSize = config.customIconSizes[app.pkg] ?: config.iconSizeDp\n        val display = config.customLabels[app.pkg] ?: app.label\n\n        val options = arrayOf(\n            if (inDock) \"Remove from dock\" else \"Pin to dock\",\n            if (inHome) \"Remove from home page\" else \"Add to home page ${currentPage + 1}\",\n            \"Add to folder (or create new)\",\n            if (isFav) \"Remove from Favorites\" else \"Add to Favorites\",\n            \"Rename app\",\n            \"Custom icon size (${curSize}dp)\",\n            \"Import custom icon image\",\n            if (labelHidden) \"Show label\" else \"Hide individual label\",\n            \"Set category (${AppCategories.classify(app.pkg, app.label, config.perAppCategories)})\",\n            \"Reset app customizations\",\n            \"Hide from drawer\",\n            \"App info\",\n            \"Uninstall\",\n        )\n        AlertDialog.Builder(activity)\n            .setTitle(display)\n            .setItems(options) { _, which ->\n                when (which) {\n                    0 -> onSave(config.copy(dock = if (inDock) config.dock - app.pkg else (config.dock + app.pkg).takeLast(config.dockCols)))\n                    1 -> {\n                        val pages = config.effectivePages().map { it.toMutableList() }.toMutableList()\n                        while (pages.size <= currentPage) pages.add(mutableListOf())\n                        if (inHome) pages.forEach { it.remove(app.pkg) }\n                        else if (app.pkg !in pages[currentPage]) pages[currentPage].add(app.pkg)\n                        val flat = pages.flatten().distinct()\n                        onSave(config.copy(pages = pages, homePkgs = flat))\n                    }\n                    2 -> showFolderPicker(activity, app, config, currentPage, onSave)\n                    3 -> onSave(config.copy(favoritePkgs = if (isFav) config.favoritePkgs - app.pkg else (config.favoritePkgs + app.pkg).distinct()))\n                    4 -> promptRename(activity, app, config, onSave)\n                    5 -> promptIconSize(activity, app, config, onSave)\n                    6 -> onPickCustomIcon(app.pkg)\n                    7 -> onSave(config.copy(hiddenLabelPkgs = if (labelHidden) config.hiddenLabelPkgs - app.pkg else config.hiddenLabelPkgs + app.pkg))\n                    8 -> {\n                        val cats = AppCategories.MANUAL_CATEGORIES.toTypedArray()\n                        AlertDialog.Builder(activity).setTitle(\"Category\").setItems(cats) { _, i ->\n                            onSave(config.copy(perAppCategories = config.perAppCategories + (app.pkg to cats[i])))\n                        }.show()\n                    }\n                    9 -> {\n                        IconPackEngine.removeCustomIcon(activity, app.pkg)\n                        onSave(config.copy(\n                            customLabels = config.customLabels - app.pkg,\n                            hiddenLabelPkgs = config.hiddenLabelPkgs - app.pkg,\n                            customIconSizes = config.customIconSizes - app.pkg,\n                            perAppCategories = config.perAppCategories - app.pkg,\n                        ))\n                        Toast.makeText(activity, \"Reset ${app.label}\", Toast.LENGTH_SHORT).show()\n                    }\n                    10 -> onSave(config.copy(\n                        hiddenPkgs = (config.hiddenPkgs + app.pkg).distinct(),\n                        dock = config.dock - app.pkg,\n                        homePkgs = config.homePkgs - app.pkg,\n                        pages = config.pages.map { it - app.pkg },\n                    ))\n                    11 -> try {\n                        activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse(\"package:${app.pkg}\")))\n                    } catch (_: Exception) { Toast.makeText(activity, \"App info unavailable\", Toast.LENGTH_SHORT).show() }\n                    12 -> try {\n                        activity.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse(\"package:${app.pkg}\")))\n                    } catch (_: Exception) { Toast.makeText(activity, \"Uninstall unavailable\", Toast.LENGTH_SHORT).show() }\n                }\n            }\n            .setNegativeButton(\"Close\", null)\n            .show()\n    }\n\n    private fun showFolderPicker(activity: Activity, app: AppEntry, config: KeelConfig, page: Int, onSave: (KeelConfig) -> Unit) {\n        val items = (config.folders.map { it.name } + \"+ New folder\").toTypedArray()\n        AlertDialog.Builder(activity).setTitle(\"Add to folder\").setItems(items) { _, i ->\n            if (i < config.folders.size) {\n                onSave(config.copy(folders = FolderStore.addApp(config.folders, config.folders[i].id, app.pkg)))\n            } else {\n                val input = EditText(activity).apply { hint = \"Folder name\" }\n                AlertDialog.Builder(activity).setTitle(\"New folder\").setView(input)\n                    .setPositiveButton(\"Create\") { _, _ ->\n                        val f = FolderStore.create(input.text.toString(), listOf(app.pkg), page)\n                        onSave(config.copy(folders = config.folders + f))\n                    }.setNegativeButton(\"Cancel\", null).show()\n            }\n        }.show()\n    }\n\n    private fun promptRename(activity: Activity, app: AppEntry, config: KeelConfig, onSave: (KeelConfig) -> Unit) {\n        val input = EditText(activity).apply { setText(config.customLabels[app.pkg] ?: app.label) }\n        AlertDialog.Builder(activity).setTitle(\"Rename ${app.label}\").setView(input)\n            .setPositiveButton(\"Save\") { _, _ ->\n                val clean = input.text.toString().trim().take(24)\n                val map = if (clean.isEmpty()) config.customLabels - app.pkg else config.customLabels + (app.pkg to clean)\n                onSave(config.copy(customLabels = map))\n            }.setNegativeButton(\"Cancel\", null).show()\n    }\n\n    private fun promptIconSize(activity: Activity, app: AppEntry, config: KeelConfig, onSave: (KeelConfig) -> Unit) {\n        val sizes = arrayOf(\"Small (40dp)\", \"Compact (46dp)\", \"Default (52dp)\", \"Large (58dp)\", \"XL (66dp)\")\n        val vals = intArrayOf(40, 46, 52, 58, 66)\n        AlertDialog.Builder(activity).setTitle(\"Icon size for ${app.label}\").setItems(sizes) { _, i ->\n            onSave(config.copy(customIconSizes = config.customIconSizes + (app.pkg to vals[i])))\n        }.show()\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/home/AppEntry.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "Kotlin module: AppEntry",
+    "content": "package dev.keel.launcher.home\n\nimport android.content.ComponentName\nimport android.graphics.drawable.Drawable\n\ndata class AppEntry(\n    val label: String,\n    val pkg: String,\n    val component: ComponentName,\n    val icon: Drawable,\n    val installTime: Long = 0L,\n)\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/home/AppRepository.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "fixed",
+    "summary": "Kotlin module: AppRepository",
+    "content": "package dev.keel.launcher.home\n\nimport android.content.ComponentName\nimport android.content.Context\nimport android.content.Intent\nimport android.os.Handler\nimport android.os.Looper\nimport java.util.concurrent.Executors\n\n/** Loads real launchable apps + install timestamps off the main thread. */\nclass AppRepository(private val context: Context) {\n    private val io = Executors.newSingleThreadExecutor()\n    private val main = Handler(Looper.getMainLooper())\n\n    fun refresh(onDone: (List<AppEntry>) -> Unit) {\n        if (io.isShutdown) return\n        io.execute {\n            val list = try { load() } catch (_: Exception) { emptyList() }\n            main.post { onDone(list) }\n        }\n    }\n\n    fun close() {\n        io.shutdownNow()\n    }\n\n    private fun load(): List<AppEntry> {\n        val pm = context.packageManager\n        val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)\n        return pm.queryIntentActivities(query, 0)\n            .mapNotNull { info ->\n                val ai = info.activityInfo ?: return@mapNotNull null\n                if (ai.packageName == context.packageName) return@mapNotNull null\n                try {\n                    val label = info.loadLabel(pm)?.toString()?.takeIf { it.isNotBlank() } ?: ai.packageName\n                    val installTime = try {\n                        pm.getPackageInfo(ai.packageName, 0).firstInstallTime\n                    } catch (_: Exception) { 0L }\n                    AppEntry(\n                        label = label,\n                        pkg = ai.packageName,\n                        component = ComponentName(ai.packageName, ai.name),\n                        icon = info.loadIcon(pm),\n                        installTime = installTime,\n                    )\n                } catch (_: Exception) { null }\n            }\n            .distinctBy { it.component }\n            .sortedBy { it.label.lowercase() }\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/home/GestureEngine.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "new",
+    "summary": "7 configurable gesture actions with haptics & Shizuku/status-bar fallbacks",
+    "content": "package dev.keel.launcher.home\n\nimport android.app.Activity\nimport android.content.Intent\nimport android.view.HapticFeedbackConstants\nimport android.view.View\nimport dev.keel.launcher.core.healer.GestureAction\nimport dev.keel.launcher.core.healer.KeelConfig\nimport dev.keel.launcher.core.shizuku.ShizukuBridge\nimport dev.keel.launcher.core.shizuku.ShizukuCommandId\nimport dev.keel.launcher.core.shizuku.ShizukuStatus\nimport dev.keel.launcher.health.HealthActivity\nimport dev.keel.launcher.health.TroubleshootActivity\nimport dev.keel.launcher.settings.KeelSettingsActivity\n\n/** Real configurable gesture dispatcher with haptic feedback and Shizuku fallbacks. */\nobject GestureEngine {\n    fun run(\n        activity: Activity,\n        root: View,\n        actionName: String,\n        config: KeelConfig,\n        onOpenDrawer: (focusSearch: Boolean) -> Unit,\n        onOverview: () -> Unit,\n    ) {\n        val action = GestureAction.entries.firstOrNull { it.name == actionName } ?: GestureAction.NONE\n        if (action == GestureAction.NONE) return\n        if (config.hapticEnabled) root.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)\n        when (action) {\n            GestureAction.APP_DRAWER -> onOpenDrawer(false)\n            GestureAction.SEARCH -> onOpenDrawer(true)\n            GestureAction.SETTINGS -> activity.startActivity(Intent(activity, KeelSettingsActivity::class.java))\n            GestureAction.HEALTH -> activity.startActivity(Intent(activity, HealthActivity::class.java))\n            GestureAction.TROUBLESHOOT -> activity.startActivity(Intent(activity, TroubleshootActivity::class.java))\n            GestureAction.OVERVIEW -> onOverview()\n            GestureAction.NOTIFICATIONS -> {\n                if (ShizukuBridge.status() == ShizukuStatus.READY) {\n                    ShizukuBridge.run(ShizukuCommandId.EXPAND_NOTIFICATIONS, activity.packageName)\n                } else {\n                    try {\n                        val sb = activity.getSystemService(\"statusbar\")\n                        sb?.javaClass?.getMethod(\"expandNotificationsPanel\")?.invoke(sb)\n                    } catch (_: Exception) {\n                        onOpenDrawer(false)\n                    }\n                }\n            }\n            GestureAction.LOCK_SCREEN -> {\n                if (ShizukuBridge.status() == ShizukuStatus.READY) {\n                    ShizukuBridge.run(ShizukuCommandId.LOCK_SCREEN_SLEEP, activity.packageName)\n                }\n            }\n            GestureAction.NONE -> Unit\n        }\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/home/HomeActivity.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "Kotlin module: HomeActivity",
+    "content": "package dev.keel.launcher.home\n\nimport android.app.Activity\nimport android.appwidget.AppWidgetHost\nimport android.appwidget.AppWidgetManager\nimport android.content.BroadcastReceiver\nimport android.content.Context\nimport android.content.Intent\nimport android.content.IntentFilter\nimport android.os.Build\nimport android.os.Bundle\nimport android.os.Handler\nimport android.os.Looper\nimport android.view.GestureDetector\nimport android.view.MotionEvent\nimport android.view.ScaleGestureDetector\nimport android.view.View\nimport android.widget.LinearLayout\nimport android.widget.TextView\nimport android.widget.Toast\nimport android.window.OnBackInvokedCallback\nimport android.window.OnBackInvokedDispatcher\nimport androidx.core.content.ContextCompat\nimport androidx.core.view.ViewCompat\nimport androidx.core.view.WindowCompat\nimport androidx.core.view.WindowInsetsCompat\nimport androidx.recyclerview.widget.LinearLayoutManager\nimport androidx.recyclerview.widget.PagerSnapHelper\nimport androidx.recyclerview.widget.RecyclerView\nimport dev.keel.launcher.KeelApp\nimport dev.keel.launcher.R\nimport dev.keel.launcher.core.apps.AppCategories\nimport dev.keel.launcher.core.healer.ConfigStore\nimport dev.keel.launcher.core.healer.CrashGuard\nimport dev.keel.launcher.core.healer.KeelConfig\nimport dev.keel.launcher.core.icons.IconPackEngine\nimport dev.keel.launcher.core.theme.ThemeEngine\nimport dev.keel.launcher.core.widgets.WidgetPlacement\nimport dev.keel.launcher.health.HealthActivity\nimport dev.keel.launcher.settings.KeelSettingsActivity\nimport dev.keel.launcher.ui.AtAGlanceView\nimport kotlin.math.abs\n\nclass HomeActivity : Activity() {\n    private lateinit var guard: CrashGuard\n    private lateinit var store: ConfigStore\n    private lateinit var repo: AppRepository\n    private lateinit var drawerCtrl: HomeDrawerController\n    private lateinit var pagerAdapter: HomePagerAdapter\n    private lateinit var widgetHost: AppWidgetHost\n    private lateinit var widgetManager: AppWidgetManager\n    private lateinit var root: View\n    private lateinit var homePager: RecyclerView\n    private lateinit var pageDots: LinearLayout\n    private lateinit var editBar: View\n    private lateinit var glance: AtAGlanceView\n    private lateinit var clock: View\n    private lateinit var dock: LinearLayout\n    private lateinit var qsbAbove: View\n    private lateinit var qsbBelow: View\n    private lateinit var safeBanner: TextView\n    private lateinit var devOverlay: TextView\n    private lateinit var detector: GestureDetector\n    private lateinit var scaleDetector: ScaleGestureDetector\n    private var backCallback: OnBackInvokedCallback? = null\n\n    private val handler = Handler(Looper.getMainLooper())\n    private val markStable = Runnable { guard.markStable() }\n    private var allApps: List<AppEntry> = emptyList()\n    private var config = KeelConfig()\n    private var currentPage = 0\n    private var editMode = false\n    private var pendingIconPkg: String? = null\n    private var twoFingerStartY = 0f\n\n    private val packageReceiver = object : BroadcastReceiver() {\n        override fun onReceive(context: Context?, intent: Intent?) = reload()\n    }\n\n    override fun onCreate(savedInstanceState: Bundle?) {\n        super.onCreate(savedInstanceState)\n        WindowCompat.setDecorFitsSystemWindows(window, false)\n        setContentView(R.layout.activity_home)\n\n        guard = (application as KeelApp).crashGuard; store = ConfigStore(this); repo = AppRepository(this)\n        widgetManager = AppWidgetManager.getInstance(this); widgetHost = AppWidgetHost(this, WIDGET_HOST_ID)\n        root = findViewById(R.id.root); homePager = findViewById(R.id.homePager); pageDots = findViewById(R.id.pageDots)\n        editBar = findViewById(R.id.editBar); glance = findViewById(R.id.atAGlance); clock = findViewById(R.id.clock)\n        dock = findViewById(R.id.dock); qsbAbove = findViewById(R.id.qsbAbove); qsbBelow = findViewById(R.id.qsbBelow)\n        safeBanner = findViewById(R.id.safeBanner); devOverlay = findViewById(R.id.devOverlay)\n\n        setupInsets()\n        val openCustomize: (AppEntry, Int) -> Unit = { app, pg ->\n            AppCustomizeDialog.show(this, app, config, pg, ::pickCustomIcon) { saveConfig(it) }\n        }\n        pagerAdapter = HomePagerAdapter(this, widgetHost, widgetManager, ::launch, openCustomize, ::saveConfig)\n        homePager.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)\n        homePager.adapter = pagerAdapter\n        val snap = PagerSnapHelper().also { it.attachToRecyclerView(homePager) }\n        homePager.addOnScrollListener(object : RecyclerView.OnScrollListener() {\n            override fun onScrollStateChanged(rv: RecyclerView, newState: Int) {\n                if (newState == RecyclerView.SCROLL_STATE_IDLE) {\n                    val v = snap.findSnapView(rv.layoutManager) ?: return\n                    currentPage = rv.getChildAdapterPosition(v).coerceAtLeast(0)\n                    renderPageDots()\n                }\n            }\n        })\n\n        val drawerAdapter = AppAdapter(onClick = ::launch, onLongClick = { _, app -> openCustomize(app, currentPage) })\n        drawerCtrl = HomeDrawerController(\n            this, findViewById(R.id.drawer), findViewById(R.id.search), findViewById(R.id.clearSearch),\n            findViewById(R.id.btnSort), findViewById(R.id.btnHidden), findViewById(R.id.categoryScroll),\n            findViewById(R.id.categoryChips), findViewById(R.id.historyRow), findViewById(R.id.calcResult),\n            findViewById(R.id.webSearchCard), findViewById(R.id.appGrid), drawerAdapter, ::launch, ::saveConfig,\n        ).also { it.bind() }\n\n        wireControls()\n        setupGestures()\n        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {\n            backCallback = OnBackInvokedCallback {\n                when { drawerCtrl.isOpen -> drawerCtrl.close(); editMode -> setEditMode(false) }\n            }.also { onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, it) }\n        }\n    }\n\n    private fun wireControls() {\n        qsbAbove.setOnClickListener { drawerCtrl.open(focusSearch = true) }\n        qsbBelow.setOnClickListener { drawerCtrl.open(focusSearch = true) }\n        findViewById<View>(R.id.btnOpenDrawer).setOnClickListener { drawerCtrl.open() }\n        findViewById<View>(R.id.btnQuickSettings).setOnClickListener { startActivity(Intent(this, KeelSettingsActivity::class.java)) }\n        findViewById<View>(R.id.btnQuickHealth).setOnClickListener { startActivity(Intent(this, HealthActivity::class.java)) }\n        findViewById<View>(R.id.btnEditAddApp).setOnClickListener { HomeWorkspaceDialogs.pickAppForPage(this, allApps, config, currentPage, ::saveConfig) }\n        findViewById<View>(R.id.btnEditAddFolder).setOnClickListener { HomeWorkspaceDialogs.createNewFolder(this, config, currentPage, ::saveConfig) }\n        findViewById<View>(R.id.btnEditAddWidget).setOnClickListener { startWidgetPick() }\n        findViewById<View>(R.id.btnEditLock).setOnClickListener { saveConfig(config.copy(workspaceLocked = !config.workspaceLocked)); setEditMode(false) }\n        findViewById<View>(R.id.btnEditDone).setOnClickListener { setEditMode(false) }\n        safeBanner.setOnClickListener { guard.exitSafeMode(); recreate() }\n    }\n\n    private fun setupInsets() {\n        val homeContent = findViewById<View>(R.id.homeContent); val drawerContent = findViewById<View>(R.id.drawerContent)\n        val padH = dpInt(12)\n        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->\n            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()); val ime = insets.getInsets(WindowInsetsCompat.Type.ime())\n            homeContent.setPadding(padH + bars.left, bars.top + dpInt(6), padH + bars.right, bars.bottom + dpInt(10))\n            drawerContent.setPadding(padH + bars.left, bars.top + dpInt(8), padH + bars.right, maxOf(bars.bottom, ime.bottom) + dpInt(14))\n            safeBanner.setPadding(dpInt(12), bars.top + dpInt(8), dpInt(12), dpInt(10))\n            insets\n        }\n    }\n\n    private fun setupGestures() {\n        val openOverview: () -> Unit = {\n            HomeWorkspaceDialogs.showOverview(this, config, { i -> homePager.smoothScrollToPosition(i) }) { next, idx ->\n                saveConfig(next); homePager.smoothScrollToPosition(idx)\n            }\n        }\n        val runAction: (String) -> Unit = { act -> GestureEngine.run(this, root, act, config, { f -> drawerCtrl.open(f) }, openOverview) }\n        detector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {\n            override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {\n                if (abs(vy) <= abs(vx)) return false\n                if (vy < -FLING_SPEED) { runAction(config.swipeUpAction); return true }\n                if (vy > FLING_SPEED) { runAction(config.swipeDownAction); return true }\n                return false\n            }\n            override fun onDoubleTap(e: MotionEvent): Boolean { runAction(config.doubleTapAction); return true }\n        }).apply { setIsLongpressEnabled(false) }\n        scaleDetector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {\n            override fun onScaleEnd(d: ScaleGestureDetector) {\n                if (d.scaleFactor < 0.85f) runAction(config.pinchInAction)\n                else if (d.scaleFactor > 1.18f) runAction(config.pinchOutAction)\n            }\n        })\n        root.isLongClickable = true\n        root.setOnLongClickListener {\n            HomeMenus.homeMenu(this, it, config.hiddenPkgs.size, config.workspaceLocked, { setEditMode(true) },\n                { HomeWorkspaceDialogs.createNewFolder(this, config, currentPage, ::saveConfig) },\n                ::startWidgetPick, openOverview) { drawerCtrl.showHiddenAppsDialog() }\n            true\n        }\n    }\n\n    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {\n        if (!drawerCtrl.isOpen) {\n            scaleDetector.onTouchEvent(ev)\n            if (ev.pointerCount == 2) {\n                if (ev.actionMasked == MotionEvent.ACTION_POINTER_DOWN) twoFingerStartY = ev.getY(0)\n                if (ev.actionMasked == MotionEvent.ACTION_POINTER_UP && abs(ev.getY(0) - twoFingerStartY) > dpInt(60)) {\n                    GestureEngine.run(this, root, config.twoFingerSwipeAction, config, { f -> drawerCtrl.open(f) }) {}\n                }\n            } else detector.onTouchEvent(ev)\n        }\n        return super.dispatchTouchEvent(ev)\n    }\n\n    override fun onStart() {\n        super.onStart()\n        try { widgetHost.startListening() } catch (_: Exception) { }\n        val filter = IntentFilter().apply {\n            addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_REMOVED)\n            addAction(Intent.ACTION_PACKAGE_CHANGED); addDataScheme(\"package\")\n        }\n        ContextCompat.registerReceiver(this, packageReceiver, filter, ContextCompat.RECEIVER_EXPORTED)\n        val safe = guard.isSafeMode\n        safeBanner.visibility = if (safe) View.VISIBLE else View.GONE\n        config = if (safe) KeelConfig() else store.load()\n        applyVisualConfig(); reload()\n    }\n\n    override fun onResume() { super.onResume(); glance.refresh(); handler.postDelayed(markStable, STABLE_AFTER_MS) }\n    override fun onPause() { handler.removeCallbacks(markStable); super.onPause() }\n    override fun onStop() {\n        try { widgetHost.stopListening() } catch (_: Exception) { }\n        try { unregisterReceiver(packageReceiver) } catch (_: IllegalArgumentException) { }\n        super.onStop()\n    }\n    override fun onDestroy() {\n        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) backCallback?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }\n        repo.close(); super.onDestroy()\n    }\n    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.action == Intent.ACTION_MAIN) { drawerCtrl.close(); setEditMode(false) } }\n    @Suppress(\"DEPRECATION\") override fun onBackPressed() { when { drawerCtrl.isOpen -> drawerCtrl.close(); editMode -> setEditMode(false) } }\n\n    private fun setEditMode(on: Boolean) { editMode = on; editBar.visibility = if (on) View.VISIBLE else View.GONE; renderAll() }\n    private fun saveConfig(next: KeelConfig) {\n        if (guard.isSafeMode) { Toast.makeText(this, \"Exit safe mode first\", Toast.LENGTH_SHORT).show(); return }\n        config = next; store.save(next); applyVisualConfig(); renderAll()\n    }\n\n    private fun applyVisualConfig() {\n        glance.visibility = if (config.showAtAGlance) View.VISIBLE else View.GONE\n        clock.visibility = if (config.showClock) View.VISIBLE else View.GONE\n        qsbAbove.visibility = if (config.searchPlacement == \"ABOVE_DOCK\") View.VISIBLE else View.GONE\n        qsbBelow.visibility = if (config.searchPlacement == \"BELOW_DOCK\") View.VISIBLE else View.GONE\n        devOverlay.visibility = if (config.devOverlay) View.VISIBLE else View.GONE\n        if (config.devOverlay) devOverlay.text = \"${config.themeMode} · ${allApps.size} apps · ${config.effectivePages().size} pages · ${config.widgets.size} widgets\"\n        ThemeEngine.applyBlurIfSupported(homePager, if (drawerCtrl.isOpen) config.blurAmount else 0, config.reducedMotion)\n        drawerCtrl.updateState(config, allApps)\n    }\n\n    private fun reload() {\n        repo.refresh { list ->\n            if (isDestroyed || isFinishing) return@refresh\n            allApps = list\n            if (config.dock.isEmpty() && list.isNotEmpty() && !guard.isSafeMode) {\n                val p1 = list.drop(4).take(8).map { it.pkg }; val p2 = list.drop(12).take(8).map { it.pkg }\n                config = config.copy(dock = list.take(4).map { it.pkg }, homePkgs = p1, pages = if (p2.isEmpty()) listOf(p1) else listOf(p1, p2))\n                store.save(config)\n            }\n            drawerCtrl.updateState(config, allApps); renderAll()\n        }\n    }\n\n    private fun renderAll() { pagerAdapter.update(config.effectivePages(), allApps, config, editMode); renderPageDots(); renderDock() }\n    private fun renderPageDots() = HomeDockRenderer.renderPageDots(this, pageDots, config, currentPage) { homePager.smoothScrollToPosition(it) }\n    private fun renderDock() = HomeDockRenderer.renderDock(this, dock, allApps, config, currentPage, ::launch, ::pickCustomIcon, ::saveConfig)\n\n    private fun pickCustomIcon(pkg: String) {\n        pendingIconPkg = pkg\n        try { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(\"image/*\"), REQ_PICK_ICON) } catch (_: Exception) { }\n    }\n\n    private fun startWidgetPick() {\n        val id = widgetHost.allocateAppWidgetId()\n        try { startActivityForResult(Intent(AppWidgetManager.ACTION_APPWIDGET_PICK).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id), REQ_PICK_WIDGET) }\n        catch (_: Exception) { widgetHost.deleteAppWidgetId(id) }\n    }\n\n    @Deprecated(\"Framework callback\")\n    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {\n        super.onActivityResult(requestCode, resultCode, data)\n        if (requestCode == REQ_PICK_ICON && resultCode == RESULT_OK) {\n            val uri = data?.data; val pkg = pendingIconPkg; pendingIconPkg = null\n            if (uri != null && pkg != null && IconPackEngine.importCustomIcon(this, pkg, uri)) { Toast.makeText(this, \"Custom icon applied\", Toast.LENGTH_SHORT).show(); renderAll() }\n        } else if (requestCode == REQ_PICK_WIDGET) {\n            val id = data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1) ?: -1\n            if (id < 0) return\n            if (resultCode == RESULT_OK) {\n                val label = widgetManager.getAppWidgetInfo(id)?.loadLabel(packageManager) ?: \"Widget\"\n                saveConfig(config.copy(widgets = config.widgets + WidgetPlacement(id, currentPage, 150, label)))\n            } else widgetHost.deleteAppWidgetId(id)\n        }\n    }\n\n    private fun launch(app: AppEntry) {\n        AppCategories.recordLaunch(this, app.pkg)\n        try { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(app.component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) }\n        catch (_: Exception) { Toast.makeText(this, \"Can't open ${app.label}\", Toast.LENGTH_SHORT).show(); reload() }\n        drawerCtrl.close()\n    }\n\n    private fun dpInt(v: Int): Int = (v * resources.displayMetrics.density).toInt()\n    private companion object { const val FLING_SPEED = 900f; const val STABLE_AFTER_MS = 5_000L; const val WIDGET_HOST_ID = 1024; const val REQ_PICK_WIDGET = 2001; const val REQ_PICK_ICON = 2002 }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/home/HomeDockRenderer.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "new",
+    "summary": "Customizable dock styles, height, radius, columns & drag actions",
+    "content": "package dev.keel.launcher.home\n\nimport android.app.Activity\nimport android.graphics.drawable.GradientDrawable\nimport android.view.Gravity\nimport android.view.View\nimport android.widget.ImageView\nimport android.widget.LinearLayout\nimport android.widget.TextView\nimport dev.keel.launcher.core.healer.IconShape\nimport dev.keel.launcher.core.healer.KeelConfig\nimport dev.keel.launcher.core.icons.IconPackEngine\nimport dev.keel.launcher.core.theme.ThemeEngine\nimport dev.keel.launcher.ui.IconShapeMask\n\n/** Renders the customizable dock bar and home page indicators cleanly outside HomeActivity. */\nobject HomeDockRenderer {\n    fun renderDock(\n        activity: Activity,\n        dock: LinearLayout,\n        allApps: List<AppEntry>,\n        config: KeelConfig,\n        currentPage: Int,\n        onLaunch: (AppEntry) -> Unit,\n        onPickIcon: (String) -> Unit,\n        onSave: (KeelConfig) -> Unit,\n    ) {\n        dock.removeAllViews()\n        val d = activity.resources.displayMetrics.density\n        val palette = ThemeEngine.resolve(activity, config)\n        dock.visibility = if (config.dockEnabled) View.VISIBLE else View.GONE\n        dock.layoutParams = dock.layoutParams.apply { height = (config.dockHeightDp.coerceIn(56, 108) * d).toInt() }\n        val p = (config.dockPaddingDp.coerceIn(2, 20) * d).toInt()\n        dock.setPadding(p, p / 2, p, p / 2)\n        dock.background = if (config.showDockBg) ThemeEngine.dockBackground(activity, config, palette) else null\n\n        val byPkg = allApps.associateBy { it.pkg }\n        val shape = IconShape.entries.firstOrNull { it.name == config.iconShape } ?: IconShape.SQUIRCLE\n        val sz = (config.dockIconSizeDp.coerceIn(32, 60) * d).toInt()\n        config.dock.filter { it !in config.hiddenPkgs }.take(config.dockCols).mapNotNull { byPkg[it] }.forEach { app ->\n            val col = LinearLayout(activity).apply {\n                orientation = LinearLayout.VERTICAL\n                gravity = Gravity.CENTER\n                setOnClickListener { onLaunch(app) }\n                setOnLongClickListener {\n                    AppCustomizeDialog.show(activity, app, config, currentPage, onPickIcon, onSave)\n                    true\n                }\n            }\n            val icon = ImageView(activity).apply {\n                setImageDrawable(IconPackEngine.resolve(activity, app.pkg, app.component.flattenToShortString(), config.iconPackPkg, app.icon))\n                IconShapeMask.apply(this, shape)\n                IconPackEngine.applyTreatment(this, config.monochromeIcons, config.themedIcons, palette.accent)\n            }\n            col.addView(icon, LinearLayout.LayoutParams(sz, sz))\n            if (config.dockShowLabels) {\n                col.addView(TextView(activity).apply {\n                    text = config.customLabels[app.pkg] ?: app.label\n                    textSize = 10f\n                    maxLines = 1\n                    setTextColor(palette.text)\n                })\n            }\n            dock.addView(col, LinearLayout.LayoutParams(0, -2, 1f))\n        }\n    }\n\n    fun renderPageDots(\n        activity: Activity,\n        pageDots: LinearLayout,\n        config: KeelConfig,\n        currentPage: Int,\n        onSelectPage: (Int) -> Unit,\n    ) {\n        pageDots.removeAllViews()\n        if (config.pageIndicatorStyle == \"HIDDEN\") {\n            pageDots.visibility = View.GONE\n            return\n        }\n        pageDots.visibility = View.VISIBLE\n        val d = activity.resources.displayMetrics.density\n        val palette = ThemeEngine.resolve(activity, config)\n        for (i in 0 until maxOf(1, config.effectivePages().size)) {\n            val active = i == currentPage\n            val v = View(activity).apply {\n                background = GradientDrawable().apply {\n                    cornerRadius = 6 * d\n                    setColor(if (active) palette.accent else 0x55FFFFFF)\n                }\n                setOnClickListener { onSelectPage(i) }\n            }\n            val w = if (config.pageIndicatorStyle == \"LINE\" && active) (20 * d).toInt() else ((if (active) 10 else 6) * d).toInt()\n            val h = (6 * d).toInt()\n            pageDots.addView(v, LinearLayout.LayoutParams(w, h).apply { setMargins((4 * d).toInt(), 0, (4 * d).toInt(), 0) })\n        }\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/home/HomeDrawerController.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "Category chips, sort modes, search history, calc card & web search",
+    "content": "package dev.keel.launcher.home\n\nimport android.app.Activity\nimport android.app.AlertDialog\nimport android.content.Intent\nimport android.graphics.Color\nimport android.graphics.drawable.GradientDrawable\nimport android.net.Uri\nimport android.text.Editable\nimport android.text.TextWatcher\nimport android.view.Gravity\nimport android.view.View\nimport android.view.inputmethod.InputMethodManager\nimport android.widget.EditText\nimport android.widget.ImageButton\nimport android.widget.LinearLayout\nimport android.widget.TextView\nimport android.widget.Toast\nimport androidx.recyclerview.widget.GridLayoutManager\nimport androidx.recyclerview.widget.RecyclerView\nimport dev.keel.launcher.R\nimport dev.keel.launcher.core.apps.AppCategories\nimport dev.keel.launcher.core.healer.KeelConfig\nimport dev.keel.launcher.core.search.QuickSearchEngine\nimport dev.keel.launcher.core.search.SearchProviders\nimport dev.keel.launcher.core.theme.ThemeEngine\nimport dev.keel.launcher.settings.KeelSettingsActivity\n\n/** Advanced app drawer: categories, recent/install/used sorting, favorites, math, history, web search, blur & custom animations. */\nclass HomeDrawerController(\n    private val activity: Activity,\n    private val drawer: View,\n    private val search: EditText,\n    private val clearSearch: ImageButton,\n    private val sortToggle: TextView,\n    private val hiddenBtn: TextView,\n    private val categoryScroll: View,\n    private val categoryChips: LinearLayout,\n    private val historyRow: LinearLayout,\n    private val calcCard: TextView,\n    private val webSearchCard: TextView,\n    private val grid: RecyclerView,\n    private val adapter: AppAdapter,\n    private val onLaunch: (AppEntry) -> Unit,\n    private val onSaveConfig: (KeelConfig) -> Unit,\n) {\n    private var allApps: List<AppEntry> = emptyList()\n    private var shown: List<AppEntry> = emptyList()\n    private var config = KeelConfig()\n    private var selectedCategory = \"All\"\n\n    val isOpen: Boolean get() = drawer.visibility == View.VISIBLE\n\n    fun bind() {\n        grid.layoutManager = GridLayoutManager(activity, 4)\n        grid.adapter = adapter\n        drawer.findViewById<View>(R.id.btnDrawerSettings).setOnClickListener {\n            activity.startActivity(Intent(activity, KeelSettingsActivity::class.java))\n        }\n        clearSearch.setOnClickListener { search.setText(\"\") }\n        sortToggle.setOnClickListener {\n            val modes = arrayOf(\"A-Z (Alphabetical)\", \"Recently Installed\", \"Recently Used\")\n            val vals = arrayOf(\"ALPHA\", \"RECENT_INSTALL\", \"RECENT_USED\")\n            AlertDialog.Builder(activity).setTitle(\"Sort apps\").setItems(modes) { _, i ->\n                onSaveConfig(config.copy(drawerSort = vals[i]))\n            }.show()\n        }\n        hiddenBtn.setOnClickListener { showHiddenAppsDialog() }\n        webSearchCard.setOnClickListener {\n            val q = search.text.toString().trim()\n            if (q.isNotEmpty()) launchWebSearch(q)\n        }\n        search.addTextChangedListener(object : TextWatcher {\n            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit\n            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit\n            override fun afterTextChanged(s: Editable?) = applyFilter()\n        })\n        search.setOnEditorActionListener { _, _, _ ->\n            val q = search.text.toString().trim()\n            val first = shown.firstOrNull()\n            if (first != null) {\n                recordSearchHistory(q)\n                onLaunch(first)\n            } else if (q.isNotEmpty()) {\n                launchWebSearch(q)\n            }\n            true\n        }\n    }\n\n    fun updateState(nextConfig: KeelConfig, apps: List<AppEntry> = allApps) {\n        config = nextConfig\n        allApps = apps\n        val palette = ThemeEngine.resolve(activity, config)\n        (grid.layoutManager as? GridLayoutManager)?.spanCount = config.drawerCols.coerceIn(4, 6)\n        grid.isVerticalScrollBarEnabled = config.drawerScrollBar\n        adapter.applyConfig(config, palette.accent, palette.text)\n        drawer.setBackgroundColor(palette.bg)\n        sortToggle.text = when (config.drawerSort) {\n            \"RECENT_INSTALL\" -> \"Installed\"\n            \"RECENT_USED\" -> \"Used\"\n            else -> \"A-Z\"\n        }\n        hiddenBtn.text = if (config.hiddenPkgs.isEmpty()) \"Hidden\" else \"Hidden (${config.hiddenPkgs.size})\"\n        categoryScroll.visibility = if (config.showDrawerCategories) View.VISIBLE else View.GONE\n        renderCategoryChips(palette.accent, palette.card, palette.text, palette.onAccent)\n        applyFilter()\n    }\n\n    fun open(focusSearch: Boolean = false) {\n        val dur = if (config.reducedMotion) 0L else config.animDurationMs.coerceIn(80, 400).toLong()\n        drawer.animate().cancel()\n        grid.scrollToPosition(0)\n        drawer.visibility = View.VISIBLE\n        when (config.drawerAnim) {\n            \"FADE\" -> { drawer.alpha = 0f; drawer.translationY = 0f; drawer.scaleX = 1f; drawer.scaleY = 1f }\n            \"SCALE\" -> { drawer.alpha = 0f; drawer.translationY = 0f; drawer.scaleX = 0.94f; drawer.scaleY = 0.94f }\n            else -> { drawer.alpha = 0f; drawer.translationY = 44f * activity.resources.displayMetrics.density; drawer.scaleX = 1f; drawer.scaleY = 1f }\n        }\n        drawer.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(dur).start()\n        if (focusSearch) {\n            search.requestFocus()\n            activity.getSystemService(InputMethodManager::class.java)?.showSoftInput(search, 0)\n        }\n    }\n\n    fun close() {\n        if (!isOpen) return\n        activity.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(search.windowToken, 0)\n        search.setText(\"\")\n        val dur = if (config.reducedMotion) 0L else (config.animDurationMs * 0.7f).toLong().coerceIn(60, 260)\n        drawer.animate().cancel()\n        drawer.animate().alpha(0f).translationY(36f * activity.resources.displayMetrics.density).setDuration(dur)\n            .withEndAction { drawer.visibility = View.GONE }\n            .start()\n    }\n\n    fun showHiddenAppsDialog() {\n        val hiddenEntries = allApps.filter { it.pkg in config.hiddenPkgs }\n        if (hiddenEntries.isEmpty()) {\n            Toast.makeText(activity, \"No hidden apps\", Toast.LENGTH_SHORT).show()\n            return\n        }\n        val names = hiddenEntries.map { config.customLabels[it.pkg] ?: it.label }.toTypedArray()\n        AlertDialog.Builder(activity).setTitle(\"Hidden apps (tap to unhide)\")\n            .setItems(names) { _, i -> onSaveConfig(config.copy(hiddenPkgs = config.hiddenPkgs - hiddenEntries[i].pkg)) }\n            .setPositiveButton(\"Done\", null).show()\n    }\n\n    private fun renderCategoryChips(accent: Int, card: Int, text: Int, onAccent: Int) {\n        categoryChips.removeAllViews()\n        val d = activity.resources.displayMetrics.density\n        AppCategories.ALL_TABS.forEach { tab ->\n            if (tab == \"Favorites\" && !config.showDrawerFavorites) return@forEach\n            if (tab == \"Recent\" && !config.showDrawerRecent) return@forEach\n            val active = selectedCategory == tab\n            val tv = TextView(activity).apply {\n                this.text = tab\n                textSize = 12f\n                setTextColor(if (active) onAccent else text)\n                gravity = Gravity.CENTER\n                setPadding((14 * d).toInt(), (7 * d).toInt(), (14 * d).toInt(), (7 * d).toInt())\n                background = GradientDrawable().apply {\n                    cornerRadius = 16 * d\n                    setColor(if (active) accent else card)\n                    if (!active) setStroke((1 * d).toInt().coerceAtLeast(1), 0x33FFFFFF)\n                }\n                setOnClickListener { selectedCategory = tab; renderCategoryChips(accent, card, text, onAccent); applyFilter() }\n            }\n            categoryChips.addView(tv, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (6 * d).toInt() })\n        }\n    }\n\n    private fun applyFilter() {\n        val raw = search.text.toString().trim()\n        val q = raw.lowercase()\n        clearSearch.visibility = if (raw.isEmpty()) View.GONE else View.VISIBLE\n\n        val calc = QuickSearchEngine.evaluateMath(raw)\n        calcCard.visibility = if (calc != null) View.VISIBLE else View.GONE\n        if (calc != null) calcCard.text = \"$raw = $calc\"\n\n        if (config.searchSuggestions && raw.isNotEmpty() && calc == null) {\n            webSearchCard.visibility = View.VISIBLE\n            webSearchCard.text = \"Search ${SearchProviders.label(config.searchProvider)} for \\\"$raw\\\"\"\n        } else {\n            webSearchCard.visibility = View.GONE\n        }\n\n        renderHistory(raw.isEmpty() && config.searchSuggestions && config.searchHistory.isNotEmpty())\n\n        val base = allApps.filter { it.pkg !in config.hiddenPkgs }\n        val byCategory = when {\n            q.isNotEmpty() || selectedCategory == \"All\" -> base\n            selectedCategory == \"Favorites\" -> base.filter { it.pkg in config.favoritePkgs }\n            selectedCategory == \"Recent\" -> base.sortedByDescending { maxOf(it.installTime, AppCategories.lastLaunchedAt(activity, it.pkg)) }.take(16)\n            else -> base.filter { AppCategories.classify(it.pkg, it.label, config.perAppCategories) == selectedCategory }\n        }\n        val sorted = when (config.drawerSort) {\n            \"RECENT_INSTALL\" -> byCategory.sortedByDescending { it.installTime }\n            \"RECENT_USED\" -> byCategory.sortedByDescending { AppCategories.launchCount(activity, it.pkg) }\n            else -> byCategory\n        }\n        shown = if (q.isEmpty()) sorted else sorted.filter {\n            val label = (config.customLabels[it.pkg] ?: it.label).lowercase()\n            label.contains(q) || it.pkg.lowercase().contains(q)\n        }\n        adapter.submit(shown)\n    }\n\n    private fun renderHistory(show: Boolean) {\n        historyRow.removeAllViews()\n        historyRow.visibility = if (show) View.VISIBLE else View.GONE\n        if (!show) return\n        val d = activity.resources.displayMetrics.density\n        config.searchHistory.take(4).forEach { term ->\n            val chip = TextView(activity).apply {\n                text = term\n                textSize = 11f\n                setTextColor(Color.LTGRAY)\n                setPadding((10 * d).toInt(), (4 * d).toInt(), (10 * d).toInt(), (4 * d).toInt())\n                setBackgroundResource(R.drawable.bg_chip)\n                setOnClickListener { search.setText(term); search.setSelection(term.length) }\n            }\n            historyRow.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (6 * d).toInt() })\n        }\n    }\n\n    private fun recordSearchHistory(term: String) {\n        if (term.length < 2 || QuickSearchEngine.evaluateMath(term) != null) return\n        val next = (listOf(term) + config.searchHistory.filterNot { it.equals(term, true) }).take(15)\n        if (next != config.searchHistory) onSaveConfig(config.copy(searchHistory = next))\n    }\n\n    private fun launchWebSearch(query: String) {\n        recordSearchHistory(query)\n        val url = SearchProviders.buildUrl(config.searchProvider, query, config.customSearchUrl)\n        try { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }\n        catch (_: Exception) { Toast.makeText(activity, \"No browser installed\", Toast.LENGTH_SHORT).show() }\n        close()\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/home/HomeMenus.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "Kotlin module: HomeMenus",
+    "content": "package dev.keel.launcher.home\n\nimport android.app.Activity\nimport android.content.Intent\nimport android.view.View\nimport android.widget.PopupMenu\nimport android.widget.Toast\nimport dev.keel.launcher.core.shizuku.ShizukuBridge\nimport dev.keel.launcher.core.shizuku.ShizukuCommandId\nimport dev.keel.launcher.core.shizuku.ShizukuStatus\nimport dev.keel.launcher.health.HealthActivity\nimport dev.keel.launcher.health.TroubleshootActivity\nimport dev.keel.launcher.settings.KeelSettingsActivity\n\n/** Long-press workspace menu giving direct access to editing, widgets, folders, presets, settings & health. */\nobject HomeMenus {\n    fun homeMenu(\n        activity: Activity,\n        anchor: View,\n        hiddenCount: Int,\n        workspaceLocked: Boolean,\n        onEditMode: () -> Unit,\n        onAddFolder: () -> Unit,\n        onAddWidget: () -> Unit,\n        onOverview: () -> Unit,\n        onOpenHidden: () -> Unit,\n    ) {\n        val menu = PopupMenu(activity, anchor)\n        if (!workspaceLocked) {\n            menu.menu.add(0, 1, 0, \"Edit workspace\")\n            menu.menu.add(0, 2, 1, \"Add folder\")\n            menu.menu.add(0, 3, 2, \"Add widget\")\n        }\n        menu.menu.add(0, 4, 3, \"Workspace pages\")\n        menu.menu.add(0, 5, 4, \"Keel settings\")\n        menu.menu.add(0, 6, 5, if (hiddenCount > 0) \"Hidden apps ($hiddenCount)\" else \"Hidden apps\")\n        menu.menu.add(0, 7, 6, \"OEM troubleshooting\")\n        menu.menu.add(0, 8, 7, \"Keel health & help\")\n        menu.menu.add(0, 9, 8, \"Change wallpaper\")\n        if (ShizukuBridge.status() == ShizukuStatus.READY) {\n            menu.menu.add(0, 10, 9, \"Lock screen (biometric safe)\")\n        }\n        menu.setOnMenuItemClickListener {\n            when (it.itemId) {\n                1 -> onEditMode()\n                2 -> onAddFolder()\n                3 -> onAddWidget()\n                4 -> onOverview()\n                5 -> startSafely(activity, Intent(activity, KeelSettingsActivity::class.java))\n                6 -> onOpenHidden()\n                7 -> startSafely(activity, Intent(activity, TroubleshootActivity::class.java))\n                8 -> startSafely(activity, Intent(activity, HealthActivity::class.java))\n                9 -> startSafely(activity, Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), \"Wallpaper\"))\n                10 -> ShizukuBridge.run(ShizukuCommandId.LOCK_SCREEN_SLEEP, activity.packageName)\n            }\n            true\n        }\n        menu.show()\n    }\n\n    private fun startSafely(activity: Activity, intent: Intent) {\n        try { activity.startActivity(intent) }\n        catch (_: Exception) { Toast.makeText(activity, \"Not available on this phone\", Toast.LENGTH_SHORT).show() }\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/home/HomePagerAdapter.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "new",
+    "summary": "Multi-page workspace with native AppWidgetHost widgets & 2x2 preview folders",
+    "content": "package dev.keel.launcher.home\n\nimport android.app.Activity\nimport android.app.AlertDialog\nimport android.appwidget.AppWidgetHost\nimport android.appwidget.AppWidgetManager\nimport android.graphics.Color\nimport android.graphics.drawable.GradientDrawable\nimport android.view.Gravity\nimport android.view.LayoutInflater\nimport android.view.View\nimport android.view.ViewGroup\nimport android.widget.FrameLayout\nimport android.widget.GridLayout\nimport android.widget.ImageView\nimport android.widget.LinearLayout\nimport android.widget.ScrollView\nimport android.widget.TextView\nimport androidx.recyclerview.widget.RecyclerView\nimport dev.keel.launcher.R\nimport dev.keel.launcher.core.folders.FolderStore\nimport dev.keel.launcher.core.folders.LauncherFolder\nimport dev.keel.launcher.core.healer.IconShape\nimport dev.keel.launcher.core.healer.KeelConfig\nimport dev.keel.launcher.core.icons.IconPackEngine\nimport dev.keel.launcher.core.notifications.BadgeListenerService\nimport dev.keel.launcher.core.theme.ThemeEngine\nimport dev.keel.launcher.core.widgets.WidgetPlacement\nimport dev.keel.launcher.ui.FolderDialog\nimport dev.keel.launcher.ui.IconShapeMask\n\n/** Horizontal multi-page home workspace renderer with real Android AppWidgets, 2x2 preview Folders, and customizable App grids. */\nclass HomePagerAdapter(\n    private val activity: Activity,\n    private val widgetHost: AppWidgetHost,\n    private val widgetManager: AppWidgetManager,\n    private val onLaunch: (AppEntry) -> Unit,\n    private val onCustomizeApp: (AppEntry, Int) -> Unit,\n    private val onSaveConfig: (KeelConfig) -> Unit,\n) : RecyclerView.Adapter<HomePagerAdapter.PageVH>() {\n\n    private var pages: List<List<String>> = listOf(emptyList())\n    private var byPkg: Map<String, AppEntry> = emptyMap()\n    private var allApps: List<AppEntry> = emptyList()\n    private var config: KeelConfig = KeelConfig()\n    private var editMode: Boolean = false\n\n    fun update(nextPages: List<List<String>>, apps: List<AppEntry>, cfg: KeelConfig, editing: Boolean) {\n        pages = if (nextPages.isEmpty()) listOf(emptyList()) else nextPages\n        allApps = apps\n        byPkg = apps.associateBy { it.pkg }\n        config = cfg\n        editMode = editing\n        notifyDataSetChanged()\n    }\n\n    class PageVH(val container: LinearLayout) : RecyclerView.ViewHolder(container)\n\n    override fun getItemCount(): Int = pages.size\n\n    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PageVH {\n        val scroll = ScrollView(parent.context).apply {\n            layoutParams = ViewGroup.LayoutParams(-1, -1)\n            isFillViewport = true\n            overScrollMode = View.OVER_SCROLL_NEVER\n        }\n        val box = LinearLayout(parent.context).apply {\n            orientation = LinearLayout.VERTICAL\n            layoutParams = FrameLayout.LayoutParams(-1, -2)\n        }\n        scroll.addView(box)\n        return PageVH(box)\n    }\n\n    override fun onBindViewHolder(holder: PageVH, position: Int) {\n        val box = holder.container\n        box.removeAllViews()\n        val d = activity.resources.displayMetrics.density\n        val palette = ThemeEngine.resolve(activity, config)\n        val margin = (config.homeMarginDp.coerceIn(4, 24) * d).toInt()\n        box.setPadding(margin / 2, (4 * d).toInt(), margin / 2, (8 * d).toInt())\n\n        // 1) Native Android Widgets pinned to this page\n        config.widgets.filter { it.pageIndex == position }.forEach { wp ->\n            val info = widgetManager.getAppWidgetInfo(wp.appWidgetId) ?: return@forEach\n            val hostView = try {\n                widgetHost.createView(activity, wp.appWidgetId, info).apply { setAppWidget(wp.appWidgetId, info) }\n            } catch (_: Exception) { return@forEach }\n            val wrap = FrameLayout(activity).apply {\n                background = GradientDrawable().apply { cornerRadius = 18 * d; setColor(0x22000000) }\n                setPadding((4 * d).toInt(), (4 * d).toInt(), (4 * d).toInt(), (4 * d).toInt())\n                addView(hostView, FrameLayout.LayoutParams(-1, (wp.heightDp * d).toInt()))\n                if (editMode) {\n                    val bar = TextView(activity).apply {\n                        text = \"Widget · Tap to resize/remove\"\n                        textSize = 11f\n                        setTextColor(palette.onAccent)\n                        setBackgroundColor(palette.accent)\n                        setPadding((10 * d).toInt(), (4 * d).toInt(), (10 * d).toInt(), (4 * d).toInt())\n                        setOnClickListener { showWidgetMenu(wp) }\n                    }\n                    addView(bar, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))\n                }\n            }\n            box.addView(wrap, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = (10 * d).toInt() })\n        }\n\n        // 2) Folders + Apps grid for this page\n        val grid = GridLayout(activity).apply {\n            columnCount = config.gridCols.coerceIn(4, 6)\n        }\n        val pageFolders = config.folders.filter { it.pageIndex == position }\n        pageFolders.forEach { folder ->\n            grid.addView(buildFolderCell(folder, palette.text), GridLayout.LayoutParams().apply {\n                width = 0\n                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)\n            })\n        }\n        val pageApps = pages[position].filter { it !in config.hiddenPkgs }.mapNotNull { byPkg[it] }\n        pageApps.forEachIndexed { idx, app ->\n            grid.addView(buildAppCell(app, position, idx, palette.accent, palette.text), GridLayout.LayoutParams().apply {\n                width = 0\n                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)\n            })\n        }\n        box.addView(grid, LinearLayout.LayoutParams(-1, -2))\n    }\n\n    private fun buildFolderCell(folder: LauncherFolder, textColor: Int): View {\n        val d = activity.resources.displayMetrics.density\n        val shape = IconShape.entries.firstOrNull { it.name == config.iconShape } ?: IconShape.SQUIRCLE\n        val size = (config.iconSizeDp.coerceIn(36, 70) * d).toInt()\n        val cell = LinearLayout(activity).apply {\n            orientation = LinearLayout.VERTICAL\n            gravity = Gravity.CENTER_HORIZONTAL\n            setPadding(4, (8 * d).toInt(), 4, (8 * d).toInt())\n            setOnClickListener {\n                FolderDialog.show(activity, folder, byPkg, allApps, config, onLaunch) { updated ->\n                    val nextFolders = if (updated == null) config.folders.filterNot { it.id == folder.id }\n                    else config.folders.map { if (it.id == folder.id) updated else it }\n                    onSaveConfig(config.copy(folders = nextFolders))\n                }\n            }\n        }\n        val thumb = GridLayout(activity).apply {\n            columnCount = 2; rowCount = 2\n            val p = (6 * d).toInt()\n            setPadding(p, p, p, p)\n            background = GradientDrawable().apply {\n                cornerRadius = size * 0.30f\n                val c = ThemeEngine.parseColor(folder.colorHex, 0xFF1B2542.toInt())\n                setColor((0xCC shl 24) or (c and 0xFFFFFF))\n                setStroke((1 * d).toInt().coerceAtLeast(1), 0x44FFFFFF)\n            }\n        }\n        val mini = (size - (18 * d).toInt()) / 2\n        folder.packages.mapNotNull { byPkg[it] }.take(4).forEach { app ->\n            val iv = ImageView(activity).apply {\n                setImageDrawable(IconPackEngine.resolve(activity, app.pkg, app.component.flattenToShortString(), config.iconPackPkg, app.icon))\n                IconShapeMask.apply(this, shape)\n            }\n            thumb.addView(iv, GridLayout.LayoutParams().apply { width = mini; height = mini; setMargins(2, 2, 2, 2) })\n        }\n        cell.addView(thumb, LinearLayout.LayoutParams(size, size))\n        if (config.showLabels) {\n            cell.addView(TextView(activity).apply {\n                text = folder.name; textSize = config.labelSizeSp.toFloat(); maxLines = 1\n                gravity = Gravity.CENTER; setTextColor(textColor)\n                setShadowLayer(3f, 0f, 1f, Color.BLACK)\n                setPadding(0, (4 * d).toInt(), 0, 0)\n            })\n        }\n        return cell\n    }\n\n    private fun buildAppCell(app: AppEntry, pageIdx: Int, idx: Int, accent: Int, textColor: Int): View {\n        val v = LayoutInflater.from(activity).inflate(R.layout.item_app, null, false)\n        val d = activity.resources.displayMetrics.density\n        val shape = IconShape.entries.firstOrNull { it.name == config.iconShape } ?: IconShape.SQUIRCLE\n        val sizeDp = config.customIconSizes[app.pkg] ?: config.iconSizeDp\n        val px = (sizeDp.coerceIn(34, 72) * d).toInt()\n        val frame = v.findViewById<FrameLayout>(R.id.iconFrame)\n        val icon = v.findViewById<ImageView>(R.id.icon)\n        val badge = v.findViewById<TextView>(R.id.badge)\n        val label = v.findViewById<TextView>(R.id.label)\n\n        frame.layoutParams = frame.layoutParams.apply { width = px + (6 * d).toInt(); height = px + (6 * d).toInt() }\n        icon.layoutParams = (icon.layoutParams as FrameLayout.LayoutParams).apply { width = px; height = px; gravity = Gravity.CENTER }\n        icon.setImageDrawable(IconPackEngine.resolve(activity, app.pkg, app.component.flattenToShortString(), config.iconPackPkg, app.icon))\n        IconShapeMask.apply(icon, shape)\n        IconPackEngine.applyTreatment(icon, config.monochromeIcons, config.themedIcons, accent)\n\n        val hideLabel = !config.showLabels || app.pkg in config.hiddenLabelPkgs\n        label.visibility = if (hideLabel) View.GONE else View.VISIBLE\n        label.text = config.customLabels[app.pkg]?.takeIf { it.isNotBlank() } ?: app.label\n        label.textSize = (config.labelSizeSp * (config.textScale / 100f)).coerceIn(9f, 18f)\n        label.setTextColor(textColor)\n\n        val unread = if (config.showBadges) BadgeListenerService.unreadCount(app.pkg) else 0\n        if (unread > 0) {\n            badge.visibility = View.VISIBLE\n            val dot = config.badgeStyle == \"DOT\"\n            badge.text = if (dot) \"\" else if (unread > 99) \"99+\" else unread.toString()\n            badge.background = GradientDrawable().apply { cornerRadius = 24f; setColor(ThemeEngine.parseColor(config.badgeColorHex, accent)) }\n        }\n        v.setOnClickListener { if (editMode) showMoveMenu(app, pageIdx, idx) else onLaunch(app) }\n        v.setOnLongClickListener { if (!config.workspaceLocked) onCustomizeApp(app, pageIdx); true }\n        return v\n    }\n\n    private fun showMoveMenu(app: AppEntry, pageIdx: Int, idx: Int) {\n        val opts = arrayOf(\"Move left\", \"Move right\", \"Move to next page\", \"Remove from home\", \"Customize app\")\n        AlertDialog.Builder(activity).setTitle(app.label).setItems(opts) { _, i ->\n            val pList = config.effectivePages().map { it.toMutableList() }.toMutableList()\n            when (i) {\n                0 -> if (idx > 0) { val t = pList[pageIdx][idx - 1]; pList[pageIdx][idx - 1] = app.pkg; pList[pageIdx][idx] = t }\n                1 -> if (idx < pList[pageIdx].lastIndex) { val t = pList[pageIdx][idx + 1]; pList[pageIdx][idx + 1] = app.pkg; pList[pageIdx][idx] = t }\n                2 -> { pList[pageIdx].remove(app.pkg); val nxt = pageIdx + 1; while (pList.size <= nxt) pList.add(mutableListOf()); pList[nxt].add(app.pkg) }\n                3 -> pList[pageIdx].remove(app.pkg)\n                4 -> { onCustomizeApp(app, pageIdx); return@setItems }\n            }\n            onSaveConfig(config.copy(pages = pList, homePkgs = pList.flatten().distinct()))\n        }.show()\n    }\n\n    private fun showWidgetMenu(wp: WidgetPlacement) {\n        val opts = arrayOf(\"Compact (100dp)\", \"Medium (160dp)\", \"Tall (240dp)\", \"Extra tall (320dp)\", \"Move to next page\", \"Remove widget\")\n        AlertDialog.Builder(activity).setTitle(wp.label).setItems(opts) { _, i ->\n            val next = when (i) {\n                0 -> config.widgets.map { if (it.appWidgetId == wp.appWidgetId) it.copy(heightDp = 100) else it }\n                1 -> config.widgets.map { if (it.appWidgetId == wp.appWidgetId) it.copy(heightDp = 160) else it }\n                2 -> config.widgets.map { if (it.appWidgetId == wp.appWidgetId) it.copy(heightDp = 240) else it }\n                3 -> config.widgets.map { if (it.appWidgetId == wp.appWidgetId) it.copy(heightDp = 320) else it }\n                4 -> config.widgets.map { if (it.appWidgetId == wp.appWidgetId) it.copy(pageIndex = wp.pageIndex + 1) else it }\n                else -> { widgetHost.deleteAppWidgetId(wp.appWidgetId); config.widgets.filterNot { it.appWidgetId == wp.appWidgetId } }\n            }\n            onSaveConfig(config.copy(widgets = next))\n        }.show()\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/home/HomeWorkspaceDialogs.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "new",
+    "summary": "Widget picker/edit, workspace pages, folder creator & hidden apps dialogs",
+    "content": "package dev.keel.launcher.home\n\nimport android.app.Activity\nimport android.app.AlertDialog\nimport android.widget.EditText\nimport dev.keel.launcher.core.folders.FolderStore\nimport dev.keel.launcher.core.healer.KeelConfig\n\n/** Dialog helpers extracted from HomeActivity so both files stay cleanly under 300 lines. */\nobject HomeWorkspaceDialogs {\n    fun pickAppForPage(\n        activity: Activity,\n        allApps: List<AppEntry>,\n        config: KeelConfig,\n        currentPage: Int,\n        onSave: (KeelConfig) -> Unit,\n    ) {\n        val names = allApps.map { config.customLabels[it.pkg] ?: it.label }.toTypedArray()\n        AlertDialog.Builder(activity)\n            .setTitle(\"Add app to page ${currentPage + 1}\")\n            .setItems(names) { _, i ->\n                val pList = config.effectivePages().map { it.toMutableList() }.toMutableList()\n                while (pList.size <= currentPage) pList.add(mutableListOf())\n                if (allApps[i].pkg !in pList[currentPage]) pList[currentPage].add(allApps[i].pkg)\n                onSave(config.copy(pages = pList, homePkgs = pList.flatten().distinct()))\n            }\n            .show()\n    }\n\n    fun createNewFolder(\n        activity: Activity,\n        config: KeelConfig,\n        currentPage: Int,\n        onSave: (KeelConfig) -> Unit,\n    ) {\n        val input = EditText(activity).apply { hint = \"Folder name\" }\n        AlertDialog.Builder(activity)\n            .setTitle(\"New folder on page ${currentPage + 1}\")\n            .setView(input)\n            .setPositiveButton(\"Create\") { _, _ ->\n                val f = FolderStore.create(input.text.toString(), emptyList(), currentPage)\n                onSave(config.copy(folders = config.folders + f))\n            }\n            .setNegativeButton(\"Cancel\", null)\n            .show()\n    }\n\n    fun showOverview(\n        activity: Activity,\n        config: KeelConfig,\n        onGoToPage: (Int) -> Unit,\n        onAddPage: (KeelConfig, Int) -> Unit,\n    ) {\n        val pList = config.effectivePages()\n        val opts = pList.mapIndexed { idx, p -> \"Go to Page ${idx + 1} (${p.size} apps)\" } + \"+ Add new page\"\n        AlertDialog.Builder(activity)\n            .setTitle(\"Workspace pages\")\n            .setItems(opts.toTypedArray()) { _, i ->\n                if (i < pList.size) onGoToPage(i)\n                else onAddPage(config.copy(pages = pList + listOf(emptyList())), pList.size)\n            }\n            .show()\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/settings/HomeSettingsActivity.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "Redirects cleanly into KeelSettingsActivity",
+    "content": "package dev.keel.launcher.settings\n\nimport android.app.Activity\nimport android.content.Intent\nimport android.os.Bundle\n\n/** Compatibility shim routing directly to the unified 16-section KeelSettingsActivity. */\nclass HomeSettingsActivity : Activity() {\n    override fun onCreate(savedInstanceState: Bundle?) {\n        super.onCreate(savedInstanceState)\n        startActivity(Intent(this, KeelSettingsActivity::class.java))\n        finish()\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/settings/KeelSettingsActivity.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "Complete 16-section searchable Settings dashboard with SAF backup",
+    "content": "package dev.keel.launcher.settings\n\nimport android.app.Activity\nimport android.content.Intent\nimport android.os.Bundle\nimport android.text.Editable\nimport android.text.TextWatcher\nimport android.view.View\nimport android.widget.EditText\nimport android.widget.LinearLayout\nimport android.widget.Switch\nimport android.widget.TextView\nimport android.widget.Toast\nimport androidx.core.view.ViewCompat\nimport androidx.core.view.WindowCompat\nimport androidx.core.view.WindowInsetsCompat\nimport dev.keel.launcher.R\nimport dev.keel.launcher.core.compat.DeviceProfile\nimport dev.keel.launcher.core.healer.BackupManager\nimport dev.keel.launcher.core.healer.ConfigStore\nimport dev.keel.launcher.core.healer.KeelConfig\nimport dev.keel.launcher.core.theme.ThemeEngine\n\n/** Complete, persistent, searchable 16-section Keel launcher settings application. */\nclass KeelSettingsActivity : Activity(), SettingsRenderer {\n    private lateinit var store: ConfigStore\n    private lateinit var config: KeelConfig\n    private lateinit var list: LinearLayout\n    private lateinit var search: EditText\n    private val profile by lazy { DeviceProfile.detect() }\n\n    override fun onCreate(savedInstanceState: Bundle?) {\n        super.onCreate(savedInstanceState)\n        WindowCompat.setDecorFitsSystemWindows(window, false)\n        setContentView(R.layout.activity_keel_settings)\n        store = ConfigStore(this)\n        config = store.load()\n        list = findViewById(R.id.settingsList)\n        search = findViewById(R.id.settingsSearch)\n\n        val content = findViewById<View>(R.id.settingsContent)\n        val pad = (18 * resources.displayMetrics.density).toInt()\n        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.settingsRoot)) { _, insets ->\n            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())\n            content.setPadding(pad + bars.left, pad + bars.top, pad + bars.right, pad * 2 + bars.bottom)\n            insets\n        }\n        search.addTextChangedListener(object : TextWatcher {\n            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit\n            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit\n            override fun afterTextChanged(s: Editable?) = render()\n        })\n        render()\n    }\n\n    private fun save(next: KeelConfig) {\n        config = next\n        store.save(next)\n        render()\n    }\n\n    private fun installedVersion(): String = try {\n        packageManager.getPackageInfo(packageName, 0).versionName ?: \"3.0.0-keel\"\n    } catch (_: Exception) { \"3.0.0-keel\" }\n\n    private fun render() {\n        val q = search.text.toString().trim().lowercase()\n        val palette = ThemeEngine.resolve(this, config)\n        findViewById<View>(R.id.settingsRoot).setBackgroundColor(palette.surface)\n        list.removeAllViews()\n        val show: (String, String) -> Boolean = { t, d -> q.isEmpty() || t.lowercase().contains(q) || d.lowercase().contains(q) }\n        SettingsSections.build(\n            a = this,\n            ui = this,\n            c = config,\n            profile = profile,\n            version = installedVersion(),\n            save = ::save,\n            onSaveBackupFile = {\n                val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)\n                    .setType(\"application/json\").putExtra(Intent.EXTRA_TITLE, \"keel-backup-v3.json\")\n                try { startActivityForResult(i, REQ_EXPORT) } catch (_: Exception) { SettingsDialogs.copyBackup(this, config, installedVersion()) }\n            },\n            onOpenBackupFile = {\n                val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(\"*/*\")\n                try { startActivityForResult(i, REQ_IMPORT) } catch (_: Exception) { SettingsDialogs.showImportWithPreview(this, null, ::save) }\n            },\n            show = show,\n        )\n    }\n\n    @Deprecated(\"SAF document callback\")\n    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {\n        super.onActivityResult(requestCode, resultCode, data)\n        val uri = data?.data ?: return\n        if (resultCode != RESULT_OK) return\n        if (requestCode == REQ_EXPORT) {\n            try {\n                contentResolver.openOutputStream(uri)?.use { it.write(BackupManager.export(config, installedVersion()).toByteArray()) }\n                Toast.makeText(this, \"Backup saved to file\", Toast.LENGTH_SHORT).show()\n            } catch (_: Exception) { Toast.makeText(this, \"Save failed\", Toast.LENGTH_SHORT).show() }\n        } else if (requestCode == REQ_IMPORT) {\n            try {\n                val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }\n                SettingsDialogs.showImportWithPreview(this, text, ::save)\n            } catch (_: Exception) { Toast.makeText(this, \"Could not read backup file\", Toast.LENGTH_SHORT).show() }\n        }\n    }\n\n    override fun section(title: String) {\n        val p = ThemeEngine.resolve(this, config)\n        list.addView(TextView(this).apply {\n            text = title; setTextColor(p.accent); textSize = 13f; setPadding(4, 24, 4, 8)\n        })\n    }\n\n    override fun toggle(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {\n        val p = ThemeEngine.resolve(this, config)\n        val sw = Switch(this).apply {\n            text = title; isChecked = checked; setTextColor(p.text)\n            setBackgroundResource(R.drawable.bg_card); setPadding(36, 26, 36, 26)\n            setOnCheckedChangeListener { _, v -> onChange(v) }\n        }\n        list.addView(sw, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })\n    }\n\n    override fun action(title: String, subtitle: String, onClick: () -> Unit) {\n        val p = ThemeEngine.resolve(this, config)\n        val box = LinearLayout(this).apply {\n            orientation = LinearLayout.VERTICAL; setBackgroundResource(R.drawable.bg_card)\n            setPadding(36, 22, 36, 22); isClickable = true; isFocusable = true; setOnClickListener { onClick() }\n        }\n        box.addView(TextView(this).apply { text = title; setTextColor(p.text); textSize = 14f })\n        box.addView(TextView(this).apply { text = subtitle; setTextColor(p.textDim); textSize = 12f; setPadding(0, 5, 0, 0) })\n        list.addView(box, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })\n    }\n\n    private companion object { const val REQ_EXPORT = 3001; const val REQ_IMPORT = 3002 }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/settings/SettingsDialogs.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "new",
+    "summary": "Color, icon pack, preset, gesture, backup preview & GitHub repo dialogs",
+    "content": "package dev.keel.launcher.settings\n\nimport android.app.Activity\nimport android.app.AlertDialog\nimport android.content.ClipData\nimport android.content.ClipboardManager\nimport android.content.Intent\nimport android.net.Uri\nimport android.widget.EditText\nimport android.widget.Toast\nimport dev.keel.launcher.core.healer.BackupManager\nimport dev.keel.launcher.core.healer.GestureAction\nimport dev.keel.launcher.core.healer.KeelConfig\nimport dev.keel.launcher.core.healer.LayoutPreset\nimport dev.keel.launcher.core.icons.IconPackEngine\nimport dev.keel.launcher.core.theme.ThemeEngine\nimport dev.keel.launcher.core.update.UpdateChecker\nimport kotlin.concurrent.thread\n\n/** Real dialogs used by KeelSettingsActivity: pickers, presets, icon packs, accents, backup preview & GitHub updater. */\nobject SettingsDialogs {\n    fun pickOne(activity: Activity, title: String, labels: Array<String>, onPick: (Int) -> Unit) {\n        AlertDialog.Builder(activity).setTitle(title).setItems(labels) { _, i -> onPick(i) }.show()\n    }\n\n    fun pickPreset(activity: Activity, config: KeelConfig, onSave: (KeelConfig) -> Unit) {\n        val list = LayoutPreset.BUILT_INS\n        val names = list.map { \"${it.name} — ${it.description}\" }.toTypedArray()\n        pickOne(activity, \"Apply workspace preset\", names) { i ->\n            val p = list[i]\n            onSave(config.copy(\n                themeMode = p.themeMode.name,\n                iconShape = p.iconShape.name,\n                gridCols = p.gridPreset.cols,\n                gridRows = p.gridPreset.rows,\n                dockStyle = p.dockStyle.name,\n                searchPlacement = p.searchBarPlacement.name,\n                showAtAGlance = p.showAtAGlance,\n                showDockBg = p.showDockBackground,\n                showBadges = p.showBadges,\n                highContrast = p.highContrast,\n            ))\n            Toast.makeText(activity, \"Applied ${p.name}\", Toast.LENGTH_SHORT).show()\n        }\n    }\n\n    fun pickAccent(activity: Activity, current: String, onPick: (String) -> Unit) {\n        val items = ThemeEngine.ACCENT_PRESETS.map { \"${it.second} (${it.first})\" }.toTypedArray()\n        pickOne(activity, \"Accent color (current $current)\", items) { i ->\n            onPick(ThemeEngine.ACCENT_PRESETS[i].first)\n        }\n    }\n\n    fun pickIconPack(activity: Activity, onPick: (String) -> Unit) {\n        val packs = IconPackEngine.discoverPacks(activity)\n        val labels = (listOf(\"System default icons\") + packs.map { it.label }).toTypedArray()\n        pickOne(activity, if (packs.isEmpty()) \"No icon packs installed\" else \"Choose icon pack\", labels) { i ->\n            IconPackEngine.clearCache()\n            onPick(if (i == 0) \"\" else packs[i - 1].pkg)\n        }\n    }\n\n    fun pickGesture(activity: Activity, title: String, onPick: (String) -> Unit) {\n        val actions = GestureAction.entries\n        pickOne(activity, title, actions.map { it.label }.toTypedArray()) { i -> onPick(actions[i].name) }\n    }\n\n    fun showImportWithPreview(activity: Activity, raw: String?, onConfirm: (KeelConfig) -> Unit) {\n        if (raw == null) {\n            val input = EditText(activity).apply { hint = \"Paste Keel backup JSON\" }\n            AlertDialog.Builder(activity).setTitle(\"Import backup JSON\").setView(input)\n                .setPositiveButton(\"Preview\") { _, _ -> showImportWithPreview(activity, input.text.toString(), onConfirm) }\n                .setNegativeButton(\"Cancel\", null).show()\n            return\n        }\n        val res = BackupManager.validateAndParse(raw)\n        if (!res.ok || res.config == null) {\n            Toast.makeText(activity, res.message, Toast.LENGTH_LONG).show()\n            return\n        }\n        AlertDialog.Builder(activity)\n            .setTitle(\"Restore backup?\")\n            .setMessage(\"${res.summary}\\n\\nYour existing layout is saved to last_good rollback automatically.\")\n            .setPositiveButton(\"Restore now\") { _, _ -> onConfirm(res.config) }\n            .setNegativeButton(\"Cancel\", null)\n            .show()\n    }\n\n    fun copyBackup(activity: Activity, config: KeelConfig, version: String) {\n        val json = BackupManager.export(config, version)\n        activity.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(\"Keel backup\", json))\n        Toast.makeText(activity, \"Backup JSON copied.\", Toast.LENGTH_SHORT).show()\n    }\n\n    fun showRepoDialog(activity: Activity, onSaved: () -> Unit) {\n        val input = EditText(activity).apply {\n            hint = \"owner/keel-launcher\"\n            setText(UpdateChecker.getSavedRepo(activity))\n        }\n        AlertDialog.Builder(activity).setTitle(\"GitHub repo for updates\").setView(input)\n            .setPositiveButton(\"Save\") { _, _ ->\n                if (UpdateChecker.saveRepo(activity, input.text.toString())) { Toast.makeText(activity, \"Saved repo.\", Toast.LENGTH_SHORT).show(); onSaved() }\n                else Toast.makeText(activity, \"Use owner/repo format.\", Toast.LENGTH_LONG).show()\n            }\n            .setNeutralButton(\"Clear\") { _, _ -> UpdateChecker.clearRepo(activity); onSaved() }\n            .setNegativeButton(\"Cancel\", null).show()\n    }\n\n    fun runUpdateCheck(activity: Activity, version: String, onNeedRepo: () -> Unit) {\n        val repo = UpdateChecker.getSavedRepo(activity)\n        if (repo.isEmpty()) { onNeedRepo(); return }\n        Toast.makeText(activity, \"Checking $repo...\", Toast.LENGTH_SHORT).show()\n        thread {\n            val res = UpdateChecker.checkLatest(repo, version)\n            activity.runOnUiThread {\n                val url = res.apkUrl ?: res.releaseUrl\n                if (res.ok && url != null) {\n                    val title = if (res.hasUpdate) \"Update available: ${res.releaseName}\" else \"Latest release: ${res.releaseName}\"\n                    AlertDialog.Builder(activity).setTitle(title).setMessage(res.message)\n                        .setPositiveButton(\"Open APK / Release\") { _, _ -> activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }\n                        .setNegativeButton(\"Close\", null).show()\n                } else Toast.makeText(activity, res.message, Toast.LENGTH_LONG).show()\n            }\n        }\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/settings/SettingsSections.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "new",
+    "summary": "Structured sections for Home, Drawer, Dock, Icons, Folders, Gestures & Backup",
+    "content": "package dev.keel.launcher.settings\n\nimport android.app.Activity\nimport android.content.Intent\nimport android.provider.Settings\nimport android.widget.Toast\nimport dev.keel.launcher.core.compat.DeviceProfile\nimport dev.keel.launcher.core.compat.NavigationDiagnostics\nimport dev.keel.launcher.core.healer.DockStyle\nimport dev.keel.launcher.core.healer.DrawerAnim\nimport dev.keel.launcher.core.healer.DrawerSort\nimport dev.keel.launcher.core.healer.IconShape\nimport dev.keel.launcher.core.healer.KeelConfig\nimport dev.keel.launcher.core.healer.PageIndicatorStyle\nimport dev.keel.launcher.core.healer.ThemeMode\nimport dev.keel.launcher.core.icons.IconPackEngine\nimport dev.keel.launcher.core.search.SearchProviders\nimport dev.keel.launcher.core.shizuku.ShizukuBridge\nimport dev.keel.launcher.core.update.UpdateChecker\nimport dev.keel.launcher.health.HealthActivity\nimport dev.keel.launcher.health.TroubleshootActivity\n\ninterface SettingsRenderer {\n    fun section(title: String)\n    fun toggle(title: String, checked: Boolean, onChange: (Boolean) -> Unit)\n    fun action(title: String, subtitle: String, onClick: () -> Unit)\n}\n\n/** Populates all 16 searchable Keel settings sections backed by real persistent KeelConfig & Android APIs. */\nobject SettingsSections {\n    fun build(\n        a: Activity,\n        ui: SettingsRenderer,\n        c: KeelConfig,\n        profile: DeviceProfile,\n        version: String,\n        save: (KeelConfig) -> Unit,\n        onSaveBackupFile: () -> Unit,\n        onOpenBackupFile: () -> Unit,\n        show: (String, String) -> Boolean,\n    ) {\n        val diag = NavigationDiagnostics.inspect(a, profile)\n\n        // 1. Appearance & Theme Engine\n        ui.section(\"Appearance & Themes\")\n        if (show(\"Theme mode\", c.themeMode)) ui.action(\"Theme: ${c.themeMode}\", \"AMOLED, Material You, Glass, Monochrome, Pixel\") {\n            val vals = ThemeMode.entries.map { it.name }.toTypedArray()\n            SettingsDialogs.pickOne(a, \"Choose theme\", vals) { i -> save(c.copy(themeMode = vals[i])) }\n        }\n        if (show(\"Accent color\", c.accentHex)) ui.action(\"Accent color: ${c.accentHex}\", \"Highlight color for badges, tabs & dots\") {\n            SettingsDialogs.pickAccent(a, c.accentHex) { save(c.copy(accentHex = it)) }\n        }\n        if (show(\"High contrast accessibility\", \"borders\")) ui.toggle(\"High contrast borders & text\", c.highContrast) { save(c.copy(highContrast = it)) }\n        if (show(\"Text size scale\", \"${c.textScale}\")) ui.action(\"Text scale: ${c.textScale}%\", \"Accessibility scaling for app labels\") {\n            val opts = arrayOf(\"90%\", \"100%\", \"112%\", \"125%\"); val vs = intArrayOf(90, 100, 112, 125)\n            SettingsDialogs.pickOne(a, \"Text size\", opts) { i -> save(c.copy(textScale = vs[i])) }\n        }\n\n        // 2. Home Screen\n        ui.section(\"Home Screen & Presets\")\n        if (show(\"Layout presets\", \"pixel amoled glass\")) ui.action(\"Apply layout preset\", \"Pixel Clean, Minimal AMOLED, Power 5×6, Glass\") { SettingsDialogs.pickPreset(a, c, save) }\n        if (show(\"Grid columns\", \"${c.gridCols}\")) ui.action(\"Home grid: ${c.gridCols} × ${c.gridRows}\", \"Customize columns (4–6) & rows (4–6)\") {\n            val opts = arrayOf(\"4 × 5\", \"4 × 6\", \"5 × 5\", \"5 × 6\", \"6 × 6\")\n            val pairs = arrayOf(4 to 5, 4 to 6, 5 to 5, 5 to 6, 6 to 6)\n            SettingsDialogs.pickOne(a, \"Home grid\", opts) { i -> save(c.copy(gridCols = pairs[i].first, gridRows = pairs[i].second)) }\n        }\n        if (show(\"Icon size\", \"${c.iconSizeDp}\")) ui.action(\"Icon size: ${c.iconSizeDp}dp\", \"Global workspace & drawer icon size\") {\n            val opts = arrayOf(\"42dp\", \"48dp\", \"52dp\", \"58dp\", \"64dp\"); val vs = intArrayOf(42, 48, 52, 58, 64)\n            SettingsDialogs.pickOne(a, \"Icon size\", opts) { i -> save(c.copy(iconSizeDp = vs[i])) }\n        }\n        if (show(\"Workspace margins\", \"${c.homeMarginDp}\")) ui.action(\"Side margin: ${c.homeMarginDp}dp\", \"Horizontal spacing on home pages\") {\n            val opts = arrayOf(\"6dp (tight)\", \"12dp (balanced)\", \"18dp (relaxed)\", \"24dp (wide)\"); val vs = intArrayOf(6, 12, 18, 24)\n            SettingsDialogs.pickOne(a, \"Workspace margins\", opts) { i -> save(c.copy(homeMarginDp = vs[i])) }\n        }\n        if (show(\"Page indicator\", c.pageIndicatorStyle)) ui.action(\"Page indicator: ${c.pageIndicatorStyle}\", \"DOTS, LINE or HIDDEN\") {\n            val vals = PageIndicatorStyle.entries.map { it.name }.toTypedArray()\n            SettingsDialogs.pickOne(a, \"Indicator style\", vals) { i -> save(c.copy(pageIndicatorStyle = vals[i])) }\n        }\n        if (show(\"At a Glance header\", \"date\")) ui.toggle(\"Show At a Glance header\", c.showAtAGlance) { save(c.copy(showAtAGlance = it)) }\n        if (show(\"Home clock\", \"time\")) ui.toggle(\"Show large home clock\", c.showClock) { save(c.copy(showClock = it)) }\n        if (show(\"Show app labels\", \"names\")) ui.toggle(\"Show app labels\", c.showLabels) { save(c.copy(showLabels = it)) }\n        if (show(\"Lock workspace\", \"prevent edits\")) ui.toggle(\"Lock workspace layout\", c.workspaceLocked) { save(c.copy(workspaceLocked = it)) }\n\n        // 3. App Drawer\n        ui.section(\"App Drawer\")\n        if (show(\"Drawer columns\", \"${c.drawerCols}\")) ui.action(\"Drawer columns: ${c.drawerCols}\", \"4, 5 or 6 apps per row\") {\n            val opts = arrayOf(\"4 columns\", \"5 columns\", \"6 columns\"); val vs = intArrayOf(4, 5, 6)\n            SettingsDialogs.pickOne(a, \"Drawer columns\", opts) { i -> save(c.copy(drawerCols = vs[i])) }\n        }\n        if (show(\"Drawer sorting\", c.drawerSort)) ui.action(\"Sort order: ${c.drawerSort}\", \"Alphabetical, Recently Installed, or Recently Used\") {\n            val vals = DrawerSort.entries.map { it.name }.toTypedArray()\n            SettingsDialogs.pickOne(a, \"Sort apps\", vals) { i -> save(c.copy(drawerSort = vals[i])) }\n        }\n        if (show(\"Drawer transparency\", \"${c.drawerAlpha}\")) ui.action(\"Background opacity: ${c.drawerAlpha}%\", \"Adjust drawer backdrop opacity\") {\n            val opts = arrayOf(\"75% (translucent)\", \"88% (frosted)\", \"96% (solid)\", \"100% (opaque)\"); val vs = intArrayOf(75, 88, 96, 100)\n            SettingsDialogs.pickOne(a, \"Drawer opacity\", opts) { i -> save(c.copy(drawerAlpha = vs[i])) }\n        }\n        if (show(\"Blur effect\", \"${c.blurAmount}\")) ui.action(\"Background blur: ${c.blurAmount}px\", \"Real RenderEffect blur on Android 12+\") {\n            val opts = arrayOf(\"Off (0px)\", \"Subtle (10px)\", \"Medium (18px)\", \"Strong (28px)\"); val vs = intArrayOf(0, 10, 18, 28)\n            SettingsDialogs.pickOne(a, \"Blur radius\", opts) { i -> save(c.copy(blurAmount = vs[i])) }\n        }\n        if (show(\"Drawer animation\", c.drawerAnim)) ui.action(\"Drawer animation: ${c.drawerAnim}\", \"SLIDE, FADE or SCALE\") {\n            val vals = DrawerAnim.entries.map { it.name }.toTypedArray()\n            SettingsDialogs.pickOne(a, \"Animation\", vals) { i -> save(c.copy(drawerAnim = vals[i])) }\n        }\n        if (show(\"Drawer categories\", \"tabs\")) ui.toggle(\"Show category tabs\", c.showDrawerCategories) { save(c.copy(showDrawerCategories = it)) }\n        if (show(\"Drawer scrollbar\", \"scroll indicator\")) ui.toggle(\"Show scroll indicator\", c.drawerScrollBar) { save(c.copy(drawerScrollBar = it)) }\n\n        // 4. Icons & Icon Packs\n        ui.section(\"Icons & Icon Packs\")\n        if (show(\"Icon shape\", c.iconShape)) ui.action(\"Icon shape: ${c.iconShape}\", \"SQUIRCLE, CIRCLE, ROUNDED, TEARDROP, SQUARE\") {\n            val vals = IconShape.entries.map { it.name }.toTypedArray()\n            SettingsDialogs.pickOne(a, \"Icon shape\", vals) { i -> save(c.copy(iconShape = vals[i])) }\n        }\n        if (show(\"Icon pack\", c.iconPackPkg)) ui.action(\"Icon pack: ${c.iconPackPkg.ifEmpty { \"System default\" }}\", \"Load ADW / Nova / Go icon packs\") {\n            SettingsDialogs.pickIconPack(a) { save(c.copy(iconPackPkg = it)) }\n        }\n        if (show(\"Monochrome icons\", \"grayscale\")) ui.toggle(\"Monochrome icons\", c.monochromeIcons) { save(c.copy(monochromeIcons = it, themedIcons = if (it) false else c.themedIcons)) }\n        if (show(\"Themed icons\", \"tint accent\")) ui.toggle(\"Accent-themed icons\", c.themedIcons) { save(c.copy(themedIcons = it, monochromeIcons = if (it) false else c.monochromeIcons)) }\n        if (show(\"Clear icon cache\", \"refresh\")) ui.action(\"Clear icon cache\", \"Reloads custom images & icon pack drawables\") {\n            IconPackEngine.clearCache(); Toast.makeText(a, \"Icon cache cleared\", Toast.LENGTH_SHORT).show()\n        }\n\n        // 5. Dock\n        ui.section(\"Dock\")\n        if (show(\"Enable dock\", \"bottom bar\")) ui.toggle(\"Show dock bar\", c.dockEnabled) { save(c.copy(dockEnabled = it)) }\n        if (show(\"Dock style\", c.dockStyle)) ui.action(\"Dock style: ${c.dockStyle}\", \"FROSTED, TRANSPARENT, AMOLED, SOLID\") {\n            val vals = DockStyle.entries.map { it.name }.toTypedArray()\n            SettingsDialogs.pickOne(a, \"Dock style\", vals) { i -> save(c.copy(dockStyle = vals[i])) }\n        }\n        if (show(\"Dock height\", \"${c.dockHeightDp}\")) ui.action(\"Dock height: ${c.dockHeightDp}dp\", \"Corner radius ${c.dockRadiusDp}dp · ${c.dockCols} cols\") {\n            val opts = arrayOf(\"Compact (62dp)\", \"Default (74dp)\", \"Roomy (88dp)\"); val vs = intArrayOf(62, 74, 88)\n            SettingsDialogs.pickOne(a, \"Dock height\", opts) { i -> save(c.copy(dockHeightDp = vs[i])) }\n        }\n        if (show(\"Dock corner radius\", \"${c.dockRadiusDp}\")) ui.action(\"Dock corner radius: ${c.dockRadiusDp}dp\", \"0dp sharp to 36dp pill\") {\n            val opts = arrayOf(\"Sharp (0dp)\", \"Soft (14dp)\", \"Pill (26dp)\", \"Full (36dp)\"); val vs = intArrayOf(0, 14, 26, 36)\n            SettingsDialogs.pickOne(a, \"Dock radius\", opts) { i -> save(c.copy(dockRadiusDp = vs[i])) }\n        }\n        if (show(\"Dock columns\", \"${c.dockCols}\")) ui.action(\"Dock icon slots: ${c.dockCols}\", \"Up to 6 pinned apps\") {\n            val opts = arrayOf(\"4 apps\", \"5 apps\", \"6 apps\"); val vs = intArrayOf(4, 5, 6)\n            SettingsDialogs.pickOne(a, \"Dock columns\", opts) { i -> save(c.copy(dockCols = vs[i])) }\n        }\n\n        // 6. Search Engine\n        ui.section(\"Search\")\n        if (show(\"Search bar placement\", c.searchPlacement)) ui.action(\"Search bar: ${c.searchPlacement}\", \"BELOW_DOCK, ABOVE_DOCK, HIDDEN\") {\n            val vals = arrayOf(\"BELOW_DOCK\", \"ABOVE_DOCK\", \"HIDDEN\")\n            SettingsDialogs.pickOne(a, \"Search placement\", vals) { i -> save(c.copy(searchPlacement = vals[i])) }\n        }\n        if (show(\"Search provider\", c.searchProvider)) ui.action(\"Web search: ${SearchProviders.label(c.searchProvider)}\", \"Google, DuckDuckGo, Brave, Startpage\") {\n            val vals = SearchProviders.PROVIDERS.toTypedArray()\n            SettingsDialogs.pickOne(a, \"Search provider\", vals) { i -> save(c.copy(searchProvider = vals[i])) }\n        }\n        if (show(\"Search suggestions history\", \"recent\")) ui.toggle(\"Show suggestions & history\", c.searchSuggestions) { save(c.copy(searchSuggestions = it)) }\n        if (show(\"Clear search history\", \"privacy\")) ui.action(\"Clear search history (${c.searchHistory.size})\", \"Wipes saved local queries\") {\n            save(c.copy(searchHistory = emptyList())); Toast.makeText(a, \"History cleared\", Toast.LENGTH_SHORT).show()\n        }\n\n        // 7. Gestures & Navigation\n        ui.section(\"Gestures & Navigation\")\n        if (show(\"Navigation status\", diag.statusLabel)) ui.action(\"Nav compatibility: ${diag.statusLabel}\", diag.detail) {\n            Toast.makeText(a, diag.recommendation, Toast.LENGTH_LONG).show()\n        }\n        if (show(\"Swipe up gesture\", c.swipeUpAction)) ui.action(\"Swipe up: ${c.swipeUpAction}\", \"Tap to remap action\") { SettingsDialogs.pickGesture(a, \"Swipe up action\") { save(c.copy(swipeUpAction = it)) } }\n        if (show(\"Swipe down gesture\", c.swipeDownAction)) ui.action(\"Swipe down: ${c.swipeDownAction}\", \"Tap to remap action\") { SettingsDialogs.pickGesture(a, \"Swipe down action\") { save(c.copy(swipeDownAction = it)) } }\n        if (show(\"Double tap gesture\", c.doubleTapAction)) ui.action(\"Double tap: ${c.doubleTapAction}\", \"Tap to remap action\") { SettingsDialogs.pickGesture(a, \"Double tap action\") { save(c.copy(doubleTapAction = it)) } }\n        if (show(\"Two-finger swipe\", c.twoFingerSwipeAction)) ui.action(\"Two-finger swipe: ${c.twoFingerSwipeAction}\", \"Tap to remap action\") { SettingsDialogs.pickGesture(a, \"Two-finger swipe action\") { save(c.copy(twoFingerSwipeAction = it)) } }\n        if (show(\"Pinch in gesture\", c.pinchInAction)) ui.action(\"Pinch inward: ${c.pinchInAction}\", \"Tap to remap action\") { SettingsDialogs.pickGesture(a, \"Pinch in action\") { save(c.copy(pinchInAction = it)) } }\n\n        // 8. Animations & Haptics\n        ui.section(\"Animations & Haptics\")\n        if (show(\"Animation duration\", \"${c.animDurationMs}\")) ui.action(\"Animation speed: ${c.animDurationMs}ms\", \"0ms instant to 320ms smooth\") {\n            val opts = arrayOf(\"Instant (0ms)\", \"Snappy (120ms)\", \"Balanced (180ms)\", \"Smooth (280ms)\"); val vs = intArrayOf(0, 120, 180, 280)\n            SettingsDialogs.pickOne(a, \"Duration\", opts) { i -> save(c.copy(animDurationMs = vs[i])) }\n        }\n        if (show(\"Reduced motion accessibility\", \"disable\")) ui.toggle(\"Reduced motion\", c.reducedMotion) { save(c.copy(reducedMotion = it)) }\n        if (show(\"Haptic feedback\", \"vibration\")) ui.toggle(\"Haptic feedback on gestures\", c.hapticEnabled) { save(c.copy(hapticEnabled = it)) }\n\n        // 9. Notification Badges\n        ui.section(\"Notification Badges\")\n        if (show(\"Show badges\", \"dots\")) ui.toggle(\"Show unread badges\", c.showBadges) { save(c.copy(showBadges = it)) }\n        if (show(\"Badge style\", c.badgeStyle)) ui.action(\"Badge style: ${c.badgeStyle}\", \"COUNT numbers or simple DOT\") {\n            val vals = arrayOf(\"COUNT\", \"DOT\")\n            SettingsDialogs.pickOne(a, \"Badge style\", vals) { i -> save(c.copy(badgeStyle = vals[i])) }\n        }\n        if (show(\"Badge position\", c.badgePosition)) ui.action(\"Badge position: ${c.badgePosition}\", \"TOP_RIGHT, TOP_LEFT, BOTTOM_RIGHT\") {\n            val vals = arrayOf(\"TOP_RIGHT\", \"TOP_LEFT\", \"BOTTOM_RIGHT\")\n            SettingsDialogs.pickOne(a, \"Position\", vals) { i -> save(c.copy(badgePosition = vals[i])) }\n        }\n        if (show(\"Notification access permission\", \"listener\")) ui.action(\"Manage notification access\", \"Required by Android for real unread counts\") {\n            try { a.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } catch (_: Exception) { }\n        }\n\n        // 10. Backup, Privacy, Updates & Diagnostics\n        ui.section(\"Backup, Privacy & Updates\")\n        if (show(\"Save backup file\", \"export json\")) ui.action(\"Save backup JSON file\", \"Exports complete v3 launcher config locally\") { onSaveBackupFile() }\n        if (show(\"Import backup file\", \"restore preview\")) ui.action(\"Restore backup JSON file\", \"Validates & previews before restoring\") { onOpenBackupFile() }\n        if (show(\"Clipboard backup\", \"copy paste\")) ui.action(\"Copy / paste backup JSON\", \"Quick clipboard export\") { SettingsDialogs.copyBackup(a, c, version) }\n        if (show(\"Paste backup\", \"import clipboard\")) ui.action(\"Import from pasted JSON\", \"Validates schema & shows preview\") { SettingsDialogs.showImportWithPreview(a, null, save) }\n        val repo = UpdateChecker.getSavedRepo(a)\n        if (show(\"GitHub repo updates\", repo)) ui.action(\"GitHub repo: ${repo.ifEmpty { \"Tap to set\" }}\", \"Opt-in single-repo Latest APK checker\") {\n            SettingsDialogs.showRepoDialog(a) { save(c) }\n        }\n        if (show(\"Check for updates\", \"apk release\")) ui.action(\"Check for updates now\", \"Offline unless you tap this button\") {\n            SettingsDialogs.runUpdateCheck(a, version) { SettingsDialogs.showRepoDialog(a) { save(c) } }\n        }\n        ui.section(\"Diagnostics, Developer & About\")\n        if (show(\"Health setup\", \"wizard\")) ui.action(\"Open Keel health & help\", \"Shizuku: ${ShizukuBridge.status()} · Default home & battery\") { a.startActivity(Intent(a, HealthActivity::class.java)) }\n        if (show(\"OEM troubleshoot\", \"hyperos\")) ui.action(\"Open OEM troubleshooting\", \"Honest restrictions & reversible fixes\") { a.startActivity(Intent(a, TroubleshootActivity::class.java)) }\n        if (show(\"Developer overlay\", \"debug\")) ui.toggle(\"Show developer status overlay\", c.devOverlay) { save(c.copy(devOverlay = it)) }\n        if (show(\"Reset defaults\", \"wipe\")) ui.action(\"Reset layout to defaults\", \"Restores clean default Keel configuration\") { save(KeelConfig()); Toast.makeText(a, \"Reset complete\", Toast.LENGTH_SHORT).show() }\n        ui.action(\"Keel Launcher $version\", \"${profile.manufacturer} ${profile.model} · Android ${profile.release} (API ${profile.sdk}) · Offline-first, zero ads\") {}\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/ui/AtAGlanceView.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "fixed",
+    "summary": "Kotlin module: AtAGlanceView",
+    "content": "package dev.keel.launcher.ui\n\nimport android.content.Context\nimport android.util.AttributeSet\nimport android.widget.LinearLayout\nimport android.widget.TextView\nimport dev.keel.launcher.core.compat.DeviceProfile\nimport dev.keel.launcher.core.shizuku.ShizukuBridge\nimport dev.keel.launcher.core.shizuku.ShizukuStatus\nimport java.text.SimpleDateFormat\nimport java.util.Date\nimport java.util.Locale\n\nclass AtAGlanceView @JvmOverloads constructor(\n    context: Context,\n    attrs: AttributeSet? = null,\n) : LinearLayout(context, attrs) {\n    private val dateText = TextView(context)\n    private val statusText = TextView(context)\n\n    init {\n        orientation = VERTICAL\n        dateText.textSize = 15f\n        dateText.setTextColor(0xFFFFFFFF.toInt())\n        dateText.setShadowLayer(4f, 0f, 1f, 0x99000000.toInt())\n        statusText.textSize = 12f\n        statusText.setTextColor(0xCCB8C4DC.toInt())\n        statusText.setShadowLayer(4f, 0f, 1f, 0x99000000.toInt())\n        addView(dateText)\n        addView(statusText)\n        refresh()\n    }\n\n    fun refresh() {\n        val fmt = SimpleDateFormat(\"EEE, MMM d\", Locale.getDefault())\n        dateText.text = fmt.format(Date())\n        val profile = DeviceProfile.detect()\n        val badge = when (ShizukuBridge.status()) {\n            ShizukuStatus.READY -> \"Shizuku ready\"\n            ShizukuStatus.NEEDS_PERMISSION -> \"Shizuku pending\"\n            ShizukuStatus.NOT_RUNNING -> \"Standard mode\"\n        }\n        statusText.text = \"${profile.romLabel()} · $badge\"\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/ui/FolderDialog.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "Kotlin module: FolderDialog",
+    "content": "package dev.keel.launcher.ui\n\nimport android.app.AlertDialog\nimport android.content.Context\nimport android.graphics.Color\nimport android.graphics.drawable.GradientDrawable\nimport android.view.Gravity\nimport android.view.ViewGroup\nimport android.widget.EditText\nimport android.widget.GridLayout\nimport android.widget.ImageView\nimport android.widget.LinearLayout\nimport android.widget.TextView\nimport dev.keel.launcher.core.folders.FolderStore\nimport dev.keel.launcher.core.folders.LauncherFolder\nimport dev.keel.launcher.core.healer.IconShape\nimport dev.keel.launcher.core.healer.KeelConfig\nimport dev.keel.launcher.core.icons.IconPackEngine\nimport dev.keel.launcher.home.AppEntry\n\n/** Rich themed folder popup with grid layout, icon previews, add app, rename, recolor & delete. */\nobject FolderDialog {\n    fun show(\n        context: Context,\n        folder: LauncherFolder,\n        byPkg: Map<String, AppEntry>,\n        allApps: List<AppEntry>,\n        config: KeelConfig,\n        onLaunch: (AppEntry) -> Unit,\n        onUpdate: (LauncherFolder?) -> Unit,\n    ) {\n        val d = context.resources.displayMetrics.density\n        val shape = IconShape.entries.firstOrNull { it.name == config.iconShape } ?: IconShape.SQUIRCLE\n        val root = LinearLayout(context).apply {\n            orientation = LinearLayout.VERTICAL\n            val pad = (18 * d).toInt()\n            setPadding(pad, pad, pad, pad)\n            background = GradientDrawable().apply {\n                cornerRadius = 26 * d\n                val base = try { Color.parseColor(folder.colorHex) } catch (_: Exception) { 0xFF1B2542.toInt() }\n                val alpha = when (folder.bgStyle) {\n                    \"AMOLED\" -> 0xF5000000.toInt()\n                    \"SOLID\" -> (0xFF shl 24) or (base and 0xFFFFFF)\n                    else -> (0xEB shl 24) or (base and 0xFFFFFF)\n                }\n                setColor(alpha)\n                setStroke((1 * d).toInt().coerceAtLeast(1), 0x44FFFFFF)\n            }\n        }\n\n        val title = TextView(context).apply {\n            text = folder.name\n            textSize = 18f\n            setTextColor(Color.WHITE)\n            setPadding(4, 0, 4, (14 * d).toInt())\n        }\n        root.addView(title)\n\n        val grid = GridLayout(context).apply { columnCount = folder.cols.coerceIn(2, 4) }\n        val dialog = AlertDialog.Builder(context).setView(root).create()\n        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)\n\n        folder.packages.mapNotNull { byPkg[it] }.forEach { app ->\n            val cell = LinearLayout(context).apply {\n                orientation = LinearLayout.VERTICAL\n                gravity = Gravity.CENTER\n                val p = (8 * d).toInt()\n                setPadding(p, p, p, p)\n                setOnClickListener {\n                    dialog.dismiss()\n                    onLaunch(app)\n                }\n                setOnLongClickListener {\n                    AlertDialog.Builder(context)\n                        .setTitle(\"Remove ${app.label} from ${folder.name}?\")\n                        .setPositiveButton(\"Remove\") { _, _ ->\n                            val nextPkgs = folder.packages - app.pkg\n                            dialog.dismiss()\n                            onUpdate(if (nextPkgs.isEmpty()) null else folder.copy(packages = nextPkgs))\n                        }\n                        .setNegativeButton(\"Cancel\", null)\n                        .show()\n                    true\n                }\n            }\n            val iv = ImageView(context).apply {\n                val sz = (48 * d).toInt()\n                layoutParams = ViewGroup.LayoutParams(sz, sz)\n                val dr = IconPackEngine.resolve(context, app.pkg, app.component.flattenToShortString(), config.iconPackPkg, app.icon)\n                setImageDrawable(dr)\n                IconShapeMask.apply(this, shape)\n            }\n            val tv = TextView(context).apply {\n                text = config.customLabels[app.pkg] ?: app.label\n                textSize = 11f\n                setTextColor(0xFFE2E8F0.toInt())\n                maxLines = 1\n                gravity = Gravity.CENTER\n                setPadding(0, (4 * d).toInt(), 0, 0)\n            }\n            cell.addView(iv)\n            cell.addView(tv)\n            grid.addView(cell, GridLayout.LayoutParams().apply {\n                width = 0\n                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)\n            })\n        }\n        root.addView(grid)\n\n        val actions = LinearLayout(context).apply {\n            orientation = LinearLayout.HORIZONTAL\n            gravity = Gravity.END\n            setPadding(0, (14 * d).toInt(), 0, 0)\n        }\n        fun addAction(label: String, color: Int, onClick: () -> Unit) {\n            actions.addView(TextView(context).apply {\n                text = label\n                textSize = 12f\n                setTextColor(color)\n                setPadding((10 * d).toInt(), (8 * d).toInt(), (10 * d).toInt(), (8 * d).toInt())\n                setOnClickListener { onClick() }\n            })\n        }\n        addAction(\"+ App\", 0xFFFFB84D.toInt()) {\n            val avail = allApps.filter { it.pkg !in folder.packages }\n            val names = avail.map { config.customLabels[it.pkg] ?: it.label }.toTypedArray()\n            AlertDialog.Builder(context).setTitle(\"Add app to ${folder.name}\").setItems(names) { _, i ->\n                dialog.dismiss()\n                onUpdate(folder.copy(packages = (folder.packages + avail[i].pkg).take(FolderStore.MAX_FOLDER_ITEMS)))\n            }.setNegativeButton(\"Cancel\", null).show()\n        }\n        addAction(\"Style\", 0xFFE2E8F0.toInt()) {\n            val names = arrayOf(\"Navy Glass\", \"Plum Glass\", \"Teal Glass\", \"Amber Glass\", \"AMOLED Black\", \"Slate Solid\")\n            AlertDialog.Builder(context).setTitle(\"Folder style\").setItems(names) { _, i ->\n                val bg = if (i == 4) \"AMOLED\" else if (i == 5) \"SOLID\" else \"GLASS\"\n                dialog.dismiss()\n                onUpdate(folder.copy(colorHex = FolderStore.PRESET_COLORS[i], bgStyle = bg))\n            }.show()\n        }\n        addAction(\"Rename\", 0xFFE2E8F0.toInt()) {\n            val input = EditText(context).apply { setText(folder.name) }\n            AlertDialog.Builder(context).setTitle(\"Rename folder\").setView(input)\n                .setPositiveButton(\"Save\") { _, _ ->\n                    dialog.dismiss()\n                    val clean = input.text.toString().trim().take(24).ifEmpty { \"Folder\" }\n                    onUpdate(folder.copy(name = clean))\n                }.setNegativeButton(\"Cancel\", null).show()\n        }\n        addAction(\"Delete\", 0xFFF87171.toInt()) { dialog.dismiss(); onUpdate(null) }\n        root.addView(actions)\n\n        if (!config.reducedMotion) {\n            root.scaleX = 0.88f; root.scaleY = 0.88f; root.alpha = 0f\n            root.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(config.animDurationMs.coerceIn(80, 280).toLong()).start()\n        }\n        dialog.show()\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/java/dev/keel/launcher/ui/IconShapeMask.kt",
+    "group": "kotlin",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "Kotlin module: IconShapeMask",
+    "content": "package dev.keel.launcher.ui\n\nimport android.graphics.Outline\nimport android.view.View\nimport android.view.ViewOutlineProvider\nimport dev.keel.launcher.core.healer.IconShape\nimport kotlin.math.min\n\nobject IconShapeMask {\n    fun apply(view: View, shape: IconShape) {\n        view.outlineProvider = object : ViewOutlineProvider() {\n            override fun getOutline(v: View, outline: Outline) {\n                val size = min(v.width, v.height)\n                if (size <= 0) return\n                val ratio = when (shape) {\n                    IconShape.CIRCLE -> 0.50f\n                    IconShape.ROUNDED -> 0.22f\n                    IconShape.TEARDROP -> 0.42f\n                    IconShape.SQUARE -> 0.08f\n                    IconShape.SQUIRCLE -> 0.30f\n                }\n                outline.setRoundRect(0, 0, v.width, v.height, size * ratio)\n            }\n        }\n        view.clipToOutline = true\n    }\n}\n"
+  },
+  {
+    "path": "app/src/main/res/drawable/bg_btn_amber.xml",
+    "group": "resources",
+    "language": "xml",
+    "status": "updated",
+    "summary": "Android resource: bg_btn_amber.xml",
+    "content": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<shape xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <solid android:color=\"@color/keel_amber\" />\n    <corners android:radius=\"12dp\" />\n</shape>\n"
+  },
+  {
+    "path": "app/src/main/res/drawable/bg_btn_outline.xml",
+    "group": "resources",
+    "language": "xml",
+    "status": "updated",
+    "summary": "Android resource: bg_btn_outline.xml",
+    "content": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<shape xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <solid android:color=\"#1AFFFFFF\" />\n    <stroke android:width=\"1dp\" android:color=\"@color/keel_border\" />\n    <corners android:radius=\"12dp\" />\n</shape>\n"
+  },
+  {
+    "path": "app/src/main/res/drawable/bg_card.xml",
+    "group": "resources",
+    "language": "xml",
+    "status": "updated",
+    "summary": "Android resource: bg_card.xml",
+    "content": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<shape xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <solid android:color=\"@color/keel_card\" />\n    <stroke android:width=\"1dp\" android:color=\"@color/keel_border\" />\n    <corners android:radius=\"16dp\" />\n</shape>\n"
+  },
+  {
+    "path": "app/src/main/res/drawable/bg_chip.xml",
+    "group": "resources",
+    "language": "xml",
+    "status": "new",
+    "summary": "Android resource: bg_chip.xml",
+    "content": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<shape xmlns:android=\"http://schemas.android.com/apk/res/android\" android:shape=\"rectangle\">\n    <corners android:radius=\"14dp\" />\n    <solid android:color=\"#D9151E34\" />\n    <stroke android:width=\"1dp\" android:color=\"#338BA2CC\" />\n</shape>\n"
+  },
+  {
+    "path": "app/src/main/res/drawable/bg_dock_pill.xml",
+    "group": "resources",
+    "language": "xml",
+    "status": "updated",
+    "summary": "Android resource: bg_dock_pill.xml",
+    "content": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<shape xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <solid android:color=\"#CC111728\" />\n    <stroke android:width=\"1dp\" android:color=\"#33FFFFFF\" />\n    <corners android:radius=\"26dp\" />\n</shape>\n"
+  },
+  {
+    "path": "app/src/main/res/drawable/bg_home_scrim.xml",
+    "group": "resources",
+    "language": "xml",
+    "status": "updated",
+    "summary": "Android resource: bg_home_scrim.xml",
+    "content": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<shape xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <gradient\n        android:angle=\"270\"\n        android:centerColor=\"#400B0F1A\"\n        android:endColor=\"#CC0B0F1A\"\n        android:startColor=\"#B30B0F1A\"\n        android:type=\"linear\" />\n</shape>\n"
+  },
+  {
+    "path": "app/src/main/res/drawable/bg_icon_btn.xml",
+    "group": "resources",
+    "language": "xml",
+    "status": "new",
+    "summary": "Android resource: bg_icon_btn.xml",
+    "content": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<shape xmlns:android=\"http://schemas.android.com/apk/res/android\" android:shape=\"rectangle\">\n    <corners android:radius=\"18dp\" />\n    <solid android:color=\"#CC17213B\" />\n    <stroke android:width=\"1dp\" android:color=\"#40FFFFFF\" />\n</shape>\n"
+  },
+  {
+    "path": "app/src/main/res/drawable/bg_search_pill.xml",
+    "group": "resources",
+    "language": "xml",
+    "status": "updated",
+    "summary": "Android resource: bg_search_pill.xml",
+    "content": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<shape xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <solid android:color=\"#E0131A2C\" />\n    <stroke android:width=\"1dp\" android:color=\"#33FFFFFF\" />\n    <corners android:radius=\"24dp\" />\n</shape>\n"
+  },
+  {
+    "path": "app/src/main/res/drawable/ic_add.xml",
+    "group": "resources",
+    "language": "xml",
+    "status": "new",
+    "summary": "Android resource: ic_add.xml",
+    "content": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<vector xmlns:android=\"http://schemas.android.com/apk/res/android\"\n    android:width=\"20dp\" android:height=\"20dp\"\n    android:viewportWidth=\"24\" android:viewportHeight=\"24\">\n    <path android:fillColor=\"@color/keel_text\"\n        android:pathData=\"M19,13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z\" />\n</vector>\n"
+  },
+  {
+    "path": "app/src/main/res/drawable/ic_close.xml",
+    "group": "resources",
+    "language": "xml",
+    "status": "new",
+    "summary": "Android resource: ic_close.xml",
+    "content": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<vector xmlns:android=\"http://schemas.android.com/apk/res/android\"\n    android:width=\"20dp\" android:height=\"20dp\"\n    android:viewportWidth=\"24\" android:viewportHeight=\"24\">\n    <path android:fillColor=\"@color/keel_text_dim\"\n        android:pathData=\"M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12z\" />\n</vector>\n"
+  },
+  {
+    "path": "app/src/main/res/drawable/ic_folder.xml",
+    "group": "resources",
+    "language": "xml",
+    "status": "new",
+    "summary": "Android resource: ic_folder.xml",
+    "content": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<vector xmlns:android=\"http://schemas.android.com/apk/res/android\"\n    android:width=\"20dp\" android:height=\"20dp\"\n    android:viewportWidth=\"24\" android:viewportHeight=\"24\">\n    <path android:fillColor=\"@color/keel_text\"\n        android:pathData=\"M10,4H4c-1.1,0 -2,0.9 -2,2v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V8c0,-1.1 -0.9,-2 -2,-2h-8L10,4z\" />\n</vector>\n"
+  },
+  {
+    "path": "app/src/main/res/drawable/ic_launcher_foreground.xml",
+    "group": "resources",
+    "language": "xml",
+    "status": "updated",
+    "summary": "Android resource: ic_launcher_foreground.xml",
+    "content": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<vector xmlns:android=\"http://schemas.android.com/apk/res/android\"\n    android:width=\"108dp\"\n    android:height=\"108dp\"\n    android:viewportWidth=\"108\"\n    android:viewportHeight=\"108\">\n    <group android:translateY=\"6\">\n        <path android:fillColor=\"#FFFFFF\" android:pathData=\"M55,16 L55,41 L75,41 Z\" />\n        <path android:fillColor=\"#FFFFFF\" android:pathData=\"M51,22 L51,41 L37,41 Z\" />\n        <path android:fillColor=\"#FFB84D\" android:pathData=\"M30,44 L78,44 L70,54 L38,54 Z\" />\n        <path android:fillColor=\"#FFB84D\" android:pathData=\"M50,54 L58,54 L56,72 L52,72 Z\" />\n        <path android:fillColor=\"#FFB84D\" android:pathData=\"M49.5,75.5 a4.5,4.5 0 1,0 9,0 a4.5,4.5 0 1,0 -9,0 Z\" />\n        <path android:fillColor=\"#00000000\" android:pathData=\"M22,58 Q27,54 32,58 T42,58\" android:strokeColor=\"#FFB84D\" android:strokeLineCap=\"round\" android:strokeWidth=\"3\" />\n        <path android:fillColor=\"#00000000\" android:pathData=\"M66,58 Q71,54 76,58 T86,58\" android:strokeColor=\"#FFB84D\" android:strokeLineCap=\"round\" android:strokeWidth=\"3\" />\n    </group>\n</vector>\n"
+  },
+  {
+    "path": "app/src/main/res/drawable/ic_search.xml",
+    "group": "resources",
+    "language": "xml",
+    "status": "new",
+    "summary": "Android resource: ic_search.xml",
+    "content": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<vector xmlns:android=\"http://schemas.android.com/apk/res/android\"\n    android:width=\"22dp\" android:height=\"22dp\"\n    android:viewportWidth=\"24\" android:viewportHeight=\"24\">\n    <path android:fillColor=\"@color/keel_text_dim\"\n        android:pathData=\"M15.5,14h-0.79l-0.28,-0.27A6.47,6.47 0,0 0,16 9.5A6.5,6.5 0,1 0,9.5 16c1.61,0 3.09,-0.59 4.23,-1.57l0.27,0.28v0.79l5,4.99L20.49,19l-4.99,-5zM9.5,14C7.01,14 5,11.99 5,9.5S7.01,5 9.5,5S14,7.01 14,9.5S11.99,14 9.5,14z\" />\n</vector>\n"
+  },
+  {
+    "path": "app/src/main/res/drawable/ic_settings.xml",
+    "group": "resources",
+    "language": "xml",
+    "status": "new",
+    "summary": "Android resource: ic_settings.xml",
+    "content": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<vector xmlns:android=\"http://schemas.android.com/apk/res/android\"\n    android:width=\"20dp\" android:height=\"20dp\"\n    android:viewportWidth=\"24\" android:viewportHeight=\"24\">\n    <path android:fillColor=\"@color/keel_amber\"\n        android:pathData=\"M19.14,12.94c0.04,-0.3 0.06,-0.61 0.06,-0.94c0,-0.32 -0.02,-0.64 -0.07,-0.94l2.03,-1.58c0.18,-0.14 0.23,-0.41 0.12,-0.61l-1.92,-3.32c-0.12,-0.22 -0.37,-0.29 -0.59,-0.22l-2.39,0.96c-0.5,-0.38 -1.03,-0.7 -1.62,-0.94L14.4,2.81c-0.04,-0.24 -0.24,-0.41 -0.48,-0.41h-3.84c-0.24,0 -0.43,0.17 -0.47,0.41L9.25,5.35C8.66,5.59 8.12,5.92 7.63,6.29L5.24,5.33c-0.22,-0.08 -0.47,0 -0.59,0.22L2.74,8.87C2.62,9.08 2.66,9.34 2.86,9.48l2.03,1.58C4.84,11.36 4.8,11.69 4.8,12s0.02,0.64 0.07,0.94l-2.03,1.58c-0.18,0.14 -0.23,0.41 -0.12,0.61l1.92,3.32c0.12,0.22 0.37,0.29 0.59,0.22l2.39,-0.96c0.5,0.38 1.03,0.7 1.62,0.94l0.36,2.54c0.05,0.24 0.24,0.41 0.48,0.41h3.84c0.24,0 0.44,-0.17 0.47,-0.41l0.36,-2.54c0.59,-0.24 1.13,-0.56 1.62,-0.94l2.39,0.96c0.22,0.08 0.47,0 0.59,-0.22l1.92,-3.32c0.12,-0.22 0.07,-0.47 -0.12,-0.61L19.14,12.94zM12,15.6c-1.98,0 -3.6,-1.62 -3.6,-3.6s1.62,-3.6 3.6,-3.6s3.6,1.62 3.6,3.6S13.98,15.6 12,15.6z\" />\n</vector>\n"
+  },
+  {
+    "path": "app/src/main/res/drawable/ic_shield.xml",
+    "group": "resources",
+    "language": "xml",
+    "status": "new",
+    "summary": "Android resource: ic_shield.xml",
+    "content": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<vector xmlns:android=\"http://schemas.android.com/apk/res/android\"\n    android:width=\"20dp\" android:height=\"20dp\"\n    android:viewportWidth=\"24\" android:viewportHeight=\"24\">\n    <path android:fillColor=\"@color/keel_text\"\n        android:pathData=\"M12,2L4,5v6.09c0,5.05 3.41,9.76 8,10.91c4.59,-1.15 8,-5.86 8,-10.91V5L12,2zM10.94,15.54L7.4,12l1.41,-1.41l2.12,2.12l4.24,-4.24l1.41,1.41L10.94,15.54z\" />\n</vector>\n"
+  },
+  {
+    "path": "app/src/main/res/layout/activity_health.xml",
+    "group": "resources",
+    "language": "xml",
+    "status": "fixed",
+    "summary": "Android resource: activity_health.xml",
+    "content": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<ScrollView xmlns:android=\"http://schemas.android.com/apk/res/android\"\n    android:id=\"@+id/healthRoot\"\n    android:layout_width=\"match_parent\"\n    android:layout_height=\"match_parent\"\n    android:background=\"@color/keel_ink\"\n    android:clipToPadding=\"false\"\n    android:fillViewport=\"true\">\n\n    <LinearLayout\n        android:id=\"@+id/healthContent\"\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"wrap_content\"\n        android:orientation=\"vertical\"\n        android:padding=\"20dp\">\n\n        <TextView\n            android:layout_width=\"match_parent\"\n            android:layout_height=\"wrap_content\"\n            android:text=\"@string/health_title\"\n            android:textColor=\"@color/keel_amber\"\n            android:textSize=\"26sp\"\n            android:textStyle=\"bold\" />\n\n        <TextView\n            android:id=\"@+id/deviceInfo\"\n            android:layout_width=\"match_parent\"\n            android:layout_height=\"wrap_content\"\n            android:layout_marginTop=\"10dp\"\n            android:background=\"@drawable/bg_card\"\n            android:lineSpacingExtra=\"3dp\"\n            android:padding=\"14dp\"\n            android:textColor=\"@color/keel_text_dim\"\n            android:textSize=\"13sp\" />\n\n        <TextView\n            android:id=\"@+id/safeInfo\"\n            android:layout_width=\"match_parent\"\n            android:layout_height=\"wrap_content\"\n            android:layout_marginTop=\"10dp\"\n            android:background=\"@drawable/bg_card\"\n            android:padding=\"12dp\"\n            android:textColor=\"@color/keel_amber\"\n            android:textSize=\"13sp\"\n            android:visibility=\"gone\" />\n\n        <Button\n            android:id=\"@+id/exitSafe\"\n            android:layout_width=\"wrap_content\"\n            android:layout_height=\"40dp\"\n            android:layout_marginTop=\"8dp\"\n            android:background=\"@drawable/bg_btn_amber\"\n            android:paddingHorizontal=\"16dp\"\n            android:text=\"@string/btn_exit_safe\"\n            android:textAllCaps=\"false\"\n            android:textColor=\"@color/keel_ink\"\n            android:textStyle=\"bold\"\n            android:visibility=\"gone\" />\n\n        <LinearLayout\n            android:id=\"@+id/list\"\n            android:layout_width=\"match_parent\"\n            android:layout_height=\"wrap_content\"\n            android:layout_marginTop=\"12dp\"\n            android:orientation=\"vertical\" />\n\n        <Button\n            android:id=\"@+id/setDefault\"\n            android:layout_width=\"match_parent\"\n            android:layout_height=\"48dp\"\n            android:layout_marginTop=\"16dp\"\n            android:background=\"@drawable/bg_btn_amber\"\n            android:text=\"@string/btn_set_default\"\n            android:textAllCaps=\"false\"\n            android:textColor=\"@color/keel_ink\"\n            android:textSize=\"14sp\"\n            android:textStyle=\"bold\" />\n\n        <Button\n            android:id=\"@+id/openHome\"\n            android:layout_width=\"match_parent\"\n            android:layout_height=\"46dp\"\n            android:layout_marginTop=\"10dp\"\n            android:background=\"@drawable/bg_btn_outline\"\n            android:text=\"@string/btn_open_home\"\n            android:textAllCaps=\"false\"\n            android:textColor=\"@color/keel_text\"\n            android:textSize=\"14sp\" />\n\n        <LinearLayout\n            android:layout_width=\"match_parent\"\n            android:layout_height=\"wrap_content\"\n            android:layout_marginTop=\"10dp\"\n            android:orientation=\"horizontal\">\n\n            <Button\n                android:id=\"@+id/openSettings\"\n                android:layout_width=\"0dp\"\n                android:layout_height=\"44dp\"\n                android:layout_marginEnd=\"6dp\"\n                android:layout_weight=\"1\"\n                android:background=\"@drawable/bg_btn_outline\"\n                android:text=\"Settings\"\n                android:textAllCaps=\"false\"\n                android:textColor=\"@color/keel_text\"\n                android:textSize=\"13sp\" />\n\n            <Button\n                android:id=\"@+id/openTroubleshoot\"\n                android:layout_width=\"0dp\"\n                android:layout_height=\"44dp\"\n                android:layout_marginStart=\"6dp\"\n                android:layout_weight=\"1\"\n                android:background=\"@drawable/bg_btn_outline\"\n                android:text=\"Troubleshoot\"\n                android:textAllCaps=\"false\"\n                android:textColor=\"@color/keel_text\"\n                android:textSize=\"13sp\" />\n        </LinearLayout>\n\n        <Button\n            android:id=\"@+id/copyReport\"\n            android:layout_width=\"match_parent\"\n            android:layout_height=\"44dp\"\n            android:layout_marginTop=\"10dp\"\n            android:background=\"@drawable/bg_btn_outline\"\n            android:text=\"@string/btn_copy_report\"\n            android:textAllCaps=\"false\"\n            android:textColor=\"@color/keel_text_dim\"\n            android:textSize=\"13sp\" />\n    </LinearLayout>\n</ScrollView>\n"
+  },
+  {
+    "path": "app/src/main/res/layout/activity_home.xml",
+    "group": "resources",
+    "language": "xml",
+    "status": "updated",
+    "summary": "Android resource: activity_home.xml",
+    "content": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<FrameLayout xmlns:android=\"http://schemas.android.com/apk/res/android\"\n    android:id=\"@+id/root\"\n    android:layout_width=\"match_parent\"\n    android:layout_height=\"match_parent\"\n    android:background=\"@drawable/bg_home_scrim\">\n\n    <LinearLayout\n        android:id=\"@+id/homeContent\"\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"match_parent\"\n        android:orientation=\"vertical\"\n        android:padding=\"14dp\">\n\n        <LinearLayout\n            android:id=\"@+id/editBar\"\n            android:layout_width=\"match_parent\"\n            android:layout_height=\"40dp\"\n            android:layout_marginBottom=\"6dp\"\n            android:background=\"@drawable/bg_chip\"\n            android:gravity=\"center_vertical\"\n            android:orientation=\"horizontal\"\n            android:paddingHorizontal=\"8dp\"\n            android:visibility=\"gone\">\n\n            <TextView\n                android:id=\"@+id/btnEditAddApp\"\n                android:layout_width=\"wrap_content\"\n                android:layout_height=\"wrap_content\"\n                android:paddingHorizontal=\"8dp\"\n                android:text=\"+ App\"\n                android:textColor=\"@color/keel_text\"\n                android:textSize=\"12sp\"\n                android:textStyle=\"bold\" />\n\n            <TextView\n                android:id=\"@+id/btnEditAddFolder\"\n                android:layout_width=\"wrap_content\"\n                android:layout_height=\"wrap_content\"\n                android:paddingHorizontal=\"8dp\"\n                android:text=\"+ Folder\"\n                android:textColor=\"@color/keel_text\"\n                android:textSize=\"12sp\" />\n\n            <TextView\n                android:id=\"@+id/btnEditAddWidget\"\n                android:layout_width=\"wrap_content\"\n                android:layout_height=\"wrap_content\"\n                android:paddingHorizontal=\"8dp\"\n                android:text=\"+ Widget\"\n                android:textColor=\"@color/keel_text\"\n                android:textSize=\"12sp\" />\n\n            <TextView\n                android:id=\"@+id/btnEditLock\"\n                android:layout_width=\"wrap_content\"\n                android:layout_height=\"wrap_content\"\n                android:paddingHorizontal=\"8dp\"\n                android:text=\"Lock\"\n                android:textColor=\"@color/keel_text_dim\"\n                android:textSize=\"12sp\" />\n\n            <View\n                android:layout_width=\"0dp\"\n                android:layout_height=\"1dp\"\n                android:layout_weight=\"1\" />\n\n            <TextView\n                android:id=\"@+id/btnEditDone\"\n                android:layout_width=\"wrap_content\"\n                android:layout_height=\"wrap_content\"\n                android:paddingHorizontal=\"10dp\"\n                android:text=\"Done\"\n                android:textColor=\"@color/keel_amber\"\n                android:textSize=\"12sp\"\n                android:textStyle=\"bold\" />\n        </LinearLayout>\n\n        <LinearLayout\n            android:layout_width=\"match_parent\"\n            android:layout_height=\"wrap_content\"\n            android:gravity=\"center_vertical\"\n            android:orientation=\"horizontal\">\n\n            <dev.keel.launcher.ui.AtAGlanceView\n                android:id=\"@+id/atAGlance\"\n                android:layout_width=\"0dp\"\n                android:layout_height=\"wrap_content\"\n                android:layout_weight=\"1\" />\n\n            <ImageButton\n                android:id=\"@+id/btnQuickHealth\"\n                android:layout_width=\"38dp\"\n                android:layout_height=\"38dp\"\n                android:layout_marginEnd=\"8dp\"\n                android:background=\"@drawable/bg_icon_btn\"\n                android:contentDescription=\"@string/health_title\"\n                android:padding=\"9dp\"\n                android:scaleType=\"fitCenter\"\n                android:src=\"@drawable/ic_shield\" />\n\n            <ImageButton\n                android:id=\"@+id/btnQuickSettings\"\n                android:layout_width=\"38dp\"\n                android:layout_height=\"38dp\"\n                android:background=\"@drawable/bg_icon_btn\"\n                android:contentDescription=\"@string/keel_settings_title\"\n                android:padding=\"9dp\"\n                android:scaleType=\"fitCenter\"\n                android:src=\"@drawable/ic_settings\" />\n        </LinearLayout>\n\n        <TextClock\n            android:id=\"@+id/clock\"\n            android:layout_width=\"wrap_content\"\n            android:layout_height=\"wrap_content\"\n            android:layout_marginTop=\"8dp\"\n            android:fontFamily=\"sans-serif-light\"\n            android:format12Hr=\"h:mm\"\n            android:format24Hr=\"HH:mm\"\n            android:shadowColor=\"#B3000000\"\n            android:shadowDy=\"2\"\n            android:shadowRadius=\"8\"\n            android:textColor=\"@color/keel_text\"\n            android:textSize=\"54sp\" />\n\n        <androidx.recyclerview.widget.RecyclerView\n            android:id=\"@+id/homePager\"\n            android:layout_width=\"match_parent\"\n            android:layout_height=\"0dp\"\n            android:layout_marginTop=\"8dp\"\n            android:layout_weight=\"1\"\n            android:overScrollMode=\"never\" />\n\n        <LinearLayout\n            android:id=\"@+id/pageDots\"\n            android:layout_width=\"match_parent\"\n            android:layout_height=\"20dp\"\n            android:gravity=\"center\"\n            android:orientation=\"horizontal\" />\n\n        <LinearLayout\n            android:id=\"@+id/qsbAbove\"\n            android:layout_width=\"match_parent\"\n            android:layout_height=\"46dp\"\n            android:layout_marginBottom=\"10dp\"\n            android:background=\"@drawable/bg_search_pill\"\n            android:gravity=\"center_vertical\"\n            android:orientation=\"horizontal\"\n            android:paddingHorizontal=\"16dp\"\n            android:visibility=\"gone\">\n\n            <ImageView\n                android:layout_width=\"18dp\"\n                android:layout_height=\"18dp\"\n                android:layout_marginEnd=\"10dp\"\n                android:importantForAccessibility=\"no\"\n                android:src=\"@drawable/ic_search\" />\n\n            <TextView\n                android:layout_width=\"0dp\"\n                android:layout_height=\"wrap_content\"\n                android:layout_weight=\"1\"\n                android:text=\"@string/search_hint\"\n                android:textColor=\"@color/keel_text_dim\"\n                android:textSize=\"14sp\" />\n        </LinearLayout>\n\n        <LinearLayout\n            android:id=\"@+id/dock\"\n            android:layout_width=\"match_parent\"\n            android:layout_height=\"74dp\"\n            android:layout_marginBottom=\"10dp\"\n            android:background=\"@drawable/bg_dock_pill\"\n            android:gravity=\"center\"\n            android:orientation=\"horizontal\"\n            android:paddingHorizontal=\"8dp\" />\n\n        <LinearLayout\n            android:id=\"@+id/qsbBelow\"\n            android:layout_width=\"match_parent\"\n            android:layout_height=\"46dp\"\n            android:background=\"@drawable/bg_search_pill\"\n            android:gravity=\"center_vertical\"\n            android:orientation=\"horizontal\"\n            android:paddingHorizontal=\"16dp\">\n\n            <ImageView\n                android:layout_width=\"18dp\"\n                android:layout_height=\"18dp\"\n                android:layout_marginEnd=\"10dp\"\n                android:importantForAccessibility=\"no\"\n                android:src=\"@drawable/ic_search\" />\n\n            <TextView\n                android:layout_width=\"0dp\"\n                android:layout_height=\"wrap_content\"\n                android:layout_weight=\"1\"\n                android:text=\"@string/search_hint\"\n                android:textColor=\"@color/keel_text_dim\"\n                android:textSize=\"14sp\" />\n\n            <TextView\n                android:id=\"@+id/btnOpenDrawer\"\n                android:layout_width=\"wrap_content\"\n                android:layout_height=\"wrap_content\"\n                android:text=\"Apps\"\n                android:textColor=\"@color/keel_amber\"\n                android:textSize=\"12sp\"\n                android:textStyle=\"bold\" />\n        </LinearLayout>\n\n        <TextView\n            android:id=\"@+id/devOverlay\"\n            android:layout_width=\"match_parent\"\n            android:layout_height=\"wrap_content\"\n            android:layout_marginTop=\"4dp\"\n            android:gravity=\"center\"\n            android:textColor=\"@color/keel_amber\"\n            android:textSize=\"10sp\"\n            android:visibility=\"gone\" />\n    </LinearLayout>\n\n    <FrameLayout\n        android:id=\"@+id/drawer\"\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"match_parent\"\n        android:background=\"@color/keel_drawer\"\n        android:clickable=\"true\"\n        android:focusable=\"true\"\n        android:visibility=\"gone\">\n\n        <LinearLayout\n            android:id=\"@+id/drawerContent\"\n            android:layout_width=\"match_parent\"\n            android:layout_height=\"match_parent\"\n            android:orientation=\"vertical\"\n            android:paddingHorizontal=\"12dp\">\n\n            <LinearLayout\n                android:layout_width=\"match_parent\"\n                android:layout_height=\"48dp\"\n                android:layout_marginTop=\"8dp\"\n                android:background=\"@drawable/bg_search_pill\"\n                android:gravity=\"center_vertical\"\n                android:orientation=\"horizontal\"\n                android:paddingHorizontal=\"14dp\">\n\n                <ImageView\n                    android:layout_width=\"18dp\"\n                    android:layout_height=\"18dp\"\n                    android:layout_marginEnd=\"10dp\"\n                    android:importantForAccessibility=\"no\"\n                    android:src=\"@drawable/ic_search\" />\n\n                <EditText\n                    android:id=\"@+id/search\"\n                    android:layout_width=\"0dp\"\n                    android:layout_height=\"match_parent\"\n                    android:layout_weight=\"1\"\n                    android:background=\"@color/transparent\"\n                    android:hint=\"@string/search_hint\"\n                    android:imeOptions=\"actionSearch\"\n                    android:importantForAutofill=\"no\"\n                    android:inputType=\"text\"\n                    android:maxLines=\"1\"\n                    android:textColor=\"@color/keel_text\"\n                    android:textColorHint=\"@color/keel_text_dim\"\n                    android:textSize=\"14sp\" />\n\n                <ImageButton\n                    android:id=\"@+id/clearSearch\"\n                    android:layout_width=\"34dp\"\n                    android:layout_height=\"34dp\"\n                    android:background=\"@color/transparent\"\n                    android:contentDescription=\"Clear search\"\n                    android:padding=\"7dp\"\n                    android:src=\"@drawable/ic_close\"\n                    android:visibility=\"gone\" />\n            </LinearLayout>\n\n            <HorizontalScrollView\n                android:id=\"@+id/categoryScroll\"\n                android:layout_width=\"match_parent\"\n                android:layout_height=\"wrap_content\"\n                android:layout_marginTop=\"10dp\"\n                android:scrollbars=\"none\">\n\n                <LinearLayout\n                    android:id=\"@+id/categoryChips\"\n                    android:layout_width=\"wrap_content\"\n                    android:layout_height=\"wrap_content\"\n                    android:orientation=\"horizontal\" />\n            </HorizontalScrollView>\n\n            <LinearLayout\n                android:layout_width=\"match_parent\"\n                android:layout_height=\"wrap_content\"\n                android:layout_marginTop=\"8dp\"\n                android:gravity=\"center_vertical\"\n                android:orientation=\"horizontal\">\n\n                <TextView\n                    android:id=\"@+id/btnSort\"\n                    android:layout_width=\"wrap_content\"\n                    android:layout_height=\"32dp\"\n                    android:layout_marginEnd=\"6dp\"\n                    android:background=\"@drawable/bg_chip\"\n                    android:gravity=\"center\"\n                    android:paddingHorizontal=\"12dp\"\n                    android:text=\"A-Z\"\n                    android:textColor=\"@color/keel_text\"\n                    android:textSize=\"12sp\" />\n\n                <TextView\n                    android:id=\"@+id/btnHidden\"\n                    android:layout_width=\"wrap_content\"\n                    android:layout_height=\"32dp\"\n                    android:background=\"@drawable/bg_chip\"\n                    android:gravity=\"center\"\n                    android:paddingHorizontal=\"12dp\"\n                    android:text=\"Hidden\"\n                    android:textColor=\"@color/keel_text\"\n                    android:textSize=\"12sp\" />\n\n                <View\n                    android:layout_width=\"0dp\"\n                    android:layout_height=\"1dp\"\n                    android:layout_weight=\"1\" />\n\n                <TextView\n                    android:id=\"@+id/btnDrawerSettings\"\n                    android:layout_width=\"wrap_content\"\n                    android:layout_height=\"32dp\"\n                    android:background=\"@drawable/bg_chip\"\n                    android:gravity=\"center\"\n                    android:paddingHorizontal=\"12dp\"\n                    android:text=\"Settings\"\n                    android:textColor=\"@color/keel_amber\"\n                    android:textSize=\"12sp\"\n                    android:textStyle=\"bold\" />\n            </LinearLayout>\n\n            <LinearLayout\n                android:id=\"@+id/historyRow\"\n                android:layout_width=\"match_parent\"\n                android:layout_height=\"wrap_content\"\n                android:layout_marginTop=\"8dp\"\n                android:orientation=\"horizontal\"\n                android:visibility=\"gone\" />\n\n            <TextView\n                android:id=\"@+id/calcResult\"\n                android:layout_width=\"match_parent\"\n                android:layout_height=\"wrap_content\"\n                android:layout_marginTop=\"8dp\"\n                android:background=\"@drawable/bg_card\"\n                android:padding=\"12dp\"\n                android:textColor=\"@color/keel_amber\"\n                android:textSize=\"16sp\"\n                android:textStyle=\"bold\"\n                android:visibility=\"gone\" />\n\n            <TextView\n                android:id=\"@+id/webSearchCard\"\n                android:layout_width=\"match_parent\"\n                android:layout_height=\"wrap_content\"\n                android:layout_marginTop=\"6dp\"\n                android:background=\"@drawable/bg_card\"\n                android:padding=\"11dp\"\n                android:textColor=\"@color/keel_text\"\n                android:textSize=\"13sp\"\n                android:visibility=\"gone\" />\n\n            <androidx.recyclerview.widget.RecyclerView\n                android:id=\"@+id/appGrid\"\n                android:layout_width=\"match_parent\"\n                android:layout_height=\"0dp\"\n                android:layout_marginTop=\"8dp\"\n                android:layout_weight=\"1\"\n                android:clipToPadding=\"false\"\n                android:paddingBottom=\"28dp\"\n                android:scrollbars=\"vertical\" />\n        </LinearLayout>\n    </FrameLayout>\n\n    <TextView\n        android:id=\"@+id/safeBanner\"\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"wrap_content\"\n        android:layout_gravity=\"top\"\n        android:background=\"@color/keel_amber\"\n        android:padding=\"12dp\"\n        android:text=\"@string/safe_banner\"\n        android:textColor=\"@color/keel_ink\"\n        android:textSize=\"13sp\"\n        android:visibility=\"gone\" />\n</FrameLayout>\n"
+  },
+  {
+    "path": "app/src/main/res/layout/activity_home_settings.xml",
+    "group": "resources",
+    "language": "xml",
+    "status": "updated",
+    "summary": "Android resource: activity_home_settings.xml",
+    "content": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<LinearLayout xmlns:android=\"http://schemas.android.com/apk/res/android\"\n    android:layout_width=\"match_parent\"\n    android:layout_height=\"match_parent\"\n    android:background=\"@color/keel_ink\"\n    android:orientation=\"vertical\"\n    android:padding=\"20dp\">\n\n    <TextView\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"wrap_content\"\n        android:text=\"@string/home_settings_title\"\n        android:textColor=\"@android:color/white\"\n        android:textSize=\"22sp\"\n        android:textStyle=\"bold\" />\n\n    <Switch\n        android:id=\"@+id/switchAtAGlance\"\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"wrap_content\"\n        android:layout_marginTop=\"20dp\"\n        android:text=\"At a Glance header\"\n        android:textColor=\"@android:color/white\" />\n\n    <Switch\n        android:id=\"@+id/switchLabels\"\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"wrap_content\"\n        android:layout_marginTop=\"12dp\"\n        android:text=\"Show app labels\"\n        android:textColor=\"@android:color/white\" />\n\n    <Switch\n        android:id=\"@+id/switchBadges\"\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"wrap_content\"\n        android:layout_marginTop=\"12dp\"\n        android:text=\"Notification badges\"\n        android:textColor=\"@android:color/white\" />\n\n    <Button\n        android:id=\"@+id/btnCycleShape\"\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"wrap_content\"\n        android:layout_marginTop=\"20dp\"\n        android:text=\"Icon shape: squircle\" />\n\n    <Button\n        android:id=\"@+id/btnOpenTroubleshoot\"\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"wrap_content\"\n        android:layout_marginTop=\"12dp\"\n        android:text=\"@string/troubleshoot_title\" />\n</LinearLayout>\n"
+  },
+  {
+    "path": "app/src/main/res/layout/activity_keel_settings.xml",
+    "group": "resources",
+    "language": "xml",
+    "status": "updated",
+    "summary": "Android resource: activity_keel_settings.xml",
+    "content": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<ScrollView xmlns:android=\"http://schemas.android.com/apk/res/android\"\n    android:id=\"@+id/settingsRoot\"\n    android:layout_width=\"match_parent\"\n    android:layout_height=\"match_parent\"\n    android:background=\"@color/keel_ink\"\n    android:clipToPadding=\"false\"\n    android:fillViewport=\"true\">\n\n    <LinearLayout\n        android:id=\"@+id/settingsContent\"\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"wrap_content\"\n        android:orientation=\"vertical\"\n        android:padding=\"18dp\">\n\n        <TextView\n            android:layout_width=\"match_parent\"\n            android:layout_height=\"wrap_content\"\n            android:text=\"@string/keel_settings_title\"\n            android:textColor=\"@color/keel_amber\"\n            android:textSize=\"26sp\"\n            android:textStyle=\"bold\" />\n\n        <EditText\n            android:id=\"@+id/settingsSearch\"\n            android:layout_width=\"match_parent\"\n            android:layout_height=\"46dp\"\n            android:layout_marginTop=\"12dp\"\n            android:background=\"@drawable/bg_search_pill\"\n            android:hint=\"Search settings\"\n            android:importantForAutofill=\"no\"\n            android:inputType=\"text\"\n            android:maxLines=\"1\"\n            android:paddingHorizontal=\"16dp\"\n            android:textColor=\"@color/keel_text\"\n            android:textColorHint=\"@color/keel_text_dim\"\n            android:textSize=\"14sp\" />\n\n        <LinearLayout\n            android:id=\"@+id/settingsList\"\n            android:layout_width=\"match_parent\"\n            android:layout_height=\"wrap_content\"\n            android:layout_marginTop=\"6dp\"\n            android:orientation=\"vertical\" />\n    </LinearLayout>\n</ScrollView>\n"
+  },
+  {
+    "path": "app/src/main/res/layout/activity_troubleshoot.xml",
+    "group": "resources",
+    "language": "xml",
+    "status": "updated",
+    "summary": "Android resource: activity_troubleshoot.xml",
+    "content": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<ScrollView xmlns:android=\"http://schemas.android.com/apk/res/android\"\n    android:id=\"@+id/troubleshootRoot\"\n    android:layout_width=\"match_parent\"\n    android:layout_height=\"match_parent\"\n    android:background=\"@color/keel_ink\"\n    android:clipToPadding=\"false\"\n    android:fillViewport=\"true\">\n\n    <LinearLayout\n        android:id=\"@+id/troubleshootContent\"\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"wrap_content\"\n        android:orientation=\"vertical\"\n        android:padding=\"20dp\">\n\n        <TextView\n            android:layout_width=\"match_parent\"\n            android:layout_height=\"wrap_content\"\n            android:text=\"@string/troubleshoot_title\"\n            android:textColor=\"@color/keel_amber\"\n            android:textSize=\"24sp\"\n            android:textStyle=\"bold\" />\n\n        <TextView\n            android:id=\"@+id/shizukuStatus\"\n            android:layout_width=\"match_parent\"\n            android:layout_height=\"wrap_content\"\n            android:layout_marginTop=\"10dp\"\n            android:background=\"@drawable/bg_card\"\n            android:lineSpacingExtra=\"3dp\"\n            android:padding=\"14dp\"\n            android:textColor=\"@color/keel_text_dim\"\n            android:textSize=\"13sp\" />\n\n        <Button\n            android:id=\"@+id/btnCheckShizuku\"\n            android:layout_width=\"match_parent\"\n            android:layout_height=\"46dp\"\n            android:layout_marginTop=\"12dp\"\n            android:background=\"@drawable/bg_btn_amber\"\n            android:text=\"Check Shizuku connection\"\n            android:textAllCaps=\"false\"\n            android:textColor=\"@color/keel_ink\"\n            android:textStyle=\"bold\" />\n\n        <LinearLayout\n            android:id=\"@+id/troubleshootList\"\n            android:layout_width=\"match_parent\"\n            android:layout_height=\"wrap_content\"\n            android:layout_marginTop=\"16dp\"\n            android:orientation=\"vertical\" />\n    </LinearLayout>\n</ScrollView>\n"
+  },
+  {
+    "path": "app/src/main/res/layout/item_app.xml",
+    "group": "resources",
+    "language": "xml",
+    "status": "updated",
+    "summary": "Android resource: item_app.xml",
+    "content": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<LinearLayout xmlns:android=\"http://schemas.android.com/apk/res/android\"\n    android:layout_width=\"match_parent\"\n    android:layout_height=\"wrap_content\"\n    android:gravity=\"center_horizontal\"\n    android:orientation=\"vertical\"\n    android:paddingVertical=\"8dp\"\n    android:paddingHorizontal=\"2dp\">\n\n    <FrameLayout\n        android:id=\"@+id/iconFrame\"\n        android:layout_width=\"58dp\"\n        android:layout_height=\"58dp\">\n\n        <ImageView\n            android:id=\"@+id/icon\"\n            android:layout_width=\"52dp\"\n            android:layout_height=\"52dp\"\n            android:layout_gravity=\"center\"\n            android:importantForAccessibility=\"no\"\n            android:scaleType=\"centerCrop\" />\n\n        <TextView\n            android:id=\"@+id/badge\"\n            android:layout_width=\"wrap_content\"\n            android:layout_height=\"18dp\"\n            android:layout_gravity=\"top|end\"\n            android:gravity=\"center\"\n            android:minWidth=\"18dp\"\n            android:paddingHorizontal=\"4dp\"\n            android:textColor=\"@color/keel_ink\"\n            android:textSize=\"10sp\"\n            android:textStyle=\"bold\"\n            android:visibility=\"gone\" />\n    </FrameLayout>\n\n    <TextView\n        android:id=\"@+id/label\"\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"wrap_content\"\n        android:layout_marginTop=\"4dp\"\n        android:ellipsize=\"end\"\n        android:gravity=\"center\"\n        android:maxLines=\"1\"\n        android:shadowColor=\"#CC000000\"\n        android:shadowDy=\"1\"\n        android:shadowRadius=\"3\"\n        android:textColor=\"@color/keel_text\"\n        android:textSize=\"12sp\" />\n</LinearLayout>\n"
+  },
+  {
+    "path": "app/src/main/res/layout/item_check.xml",
+    "group": "resources",
+    "language": "xml",
+    "status": "updated",
+    "summary": "Android resource: item_check.xml",
+    "content": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<LinearLayout xmlns:android=\"http://schemas.android.com/apk/res/android\"\n    android:layout_width=\"match_parent\"\n    android:layout_height=\"wrap_content\"\n    android:layout_marginBottom=\"10dp\"\n    android:background=\"@drawable/bg_card\"\n    android:orientation=\"vertical\"\n    android:padding=\"14dp\">\n\n    <LinearLayout\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"wrap_content\"\n        android:gravity=\"center_vertical\"\n        android:orientation=\"horizontal\">\n\n        <TextView\n            android:id=\"@+id/checkTitle\"\n            android:layout_width=\"0dp\"\n            android:layout_height=\"wrap_content\"\n            android:layout_weight=\"1\"\n            android:textColor=\"@color/keel_text\"\n            android:textSize=\"15sp\"\n            android:textStyle=\"bold\" />\n\n        <TextView\n            android:id=\"@+id/checkStatus\"\n            android:layout_width=\"wrap_content\"\n            android:layout_height=\"wrap_content\"\n            android:layout_marginStart=\"8dp\"\n            android:textColor=\"@color/keel_amber\"\n            android:textSize=\"12sp\"\n            android:textStyle=\"bold\" />\n    </LinearLayout>\n\n    <TextView\n        android:id=\"@+id/checkDetail\"\n        android:layout_width=\"match_parent\"\n        android:layout_height=\"wrap_content\"\n        android:layout_marginTop=\"4dp\"\n        android:lineSpacingExtra=\"2dp\"\n        android:textColor=\"@color/keel_text_dim\"\n        android:textSize=\"13sp\" />\n\n    <Button\n        android:id=\"@+id/checkFix\"\n        android:layout_width=\"wrap_content\"\n        android:layout_height=\"36dp\"\n        android:layout_marginTop=\"10dp\"\n        android:background=\"@drawable/bg_btn_amber\"\n        android:minWidth=\"0dp\"\n        android:paddingHorizontal=\"16dp\"\n        android:text=\"@string/btn_fix\"\n        android:textAllCaps=\"false\"\n        android:textColor=\"@color/keel_ink\"\n        android:textSize=\"12sp\"\n        android:textStyle=\"bold\"\n        android:visibility=\"gone\" />\n</LinearLayout>\n"
+  },
+  {
+    "path": "app/src/main/res/layout/item_dock.xml",
+    "group": "resources",
+    "language": "xml",
+    "status": "updated",
+    "summary": "Android resource: item_dock.xml",
+    "content": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<ImageView xmlns:android=\"http://schemas.android.com/apk/res/android\"\n    android:layout_width=\"0dp\"\n    android:layout_height=\"56dp\"\n    android:layout_weight=\"1\"\n    android:background=\"?android:attr/selectableItemBackground\"\n    android:contentDescription=\"@null\"\n    android:padding=\"4dp\"\n    android:scaleType=\"fitCenter\" />\n"
+  },
+  {
+    "path": "app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",
+    "group": "resources",
+    "language": "xml",
+    "status": "updated",
+    "summary": "Android resource: ic_launcher.xml",
+    "content": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<adaptive-icon xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <background android:drawable=\"@color/keel_indigo\" />\n    <foreground android:drawable=\"@drawable/ic_launcher_foreground\" />\n    <monochrome android:drawable=\"@drawable/ic_launcher_foreground\" />\n</adaptive-icon>\n"
+  },
+  {
+    "path": "app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml",
+    "group": "resources",
+    "language": "xml",
+    "status": "updated",
+    "summary": "Android resource: ic_launcher_round.xml",
+    "content": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<adaptive-icon xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <background android:drawable=\"@color/keel_indigo\" />\n    <foreground android:drawable=\"@drawable/ic_launcher_foreground\" />\n    <monochrome android:drawable=\"@drawable/ic_launcher_foreground\" />\n</adaptive-icon>\n"
+  },
+  {
+    "path": "app/src/main/res/values/colors.xml",
+    "group": "resources",
+    "language": "xml",
+    "status": "fixed",
+    "summary": "Android resource: colors.xml",
+    "content": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources>\n    <color name=\"keel_indigo\">#1F2A5A</color>\n    <color name=\"keel_ink\">#0B0F1A</color>\n    <color name=\"keel_card\">#131A2C</color>\n    <color name=\"keel_border\">#283452</color>\n    <color name=\"keel_amber\">#FFB84D</color>\n    <color name=\"keel_green\">#34D399</color>\n    <color name=\"keel_red\">#F87171</color>\n    <color name=\"keel_drawer\">#F50B0F1A</color>\n    <color name=\"keel_drawer_amoled\">#FF000000</color>\n    <color name=\"keel_drawer_frosted\">#EB111728</color>\n    <color name=\"keel_text\">#FFFFFF</color>\n    <color name=\"keel_text_dim\">#B8C4DC</color>\n    <color name=\"transparent\">#00000000</color>\n</resources>\n"
+  },
+  {
+    "path": "app/src/main/res/values/strings.xml",
+    "group": "resources",
+    "language": "xml",
+    "status": "fixed",
+    "summary": "Android resource: strings.xml",
+    "content": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources>\n    <string name=\"app_name\">Keel</string>\n    <string name=\"hint_swipe_up\">Swipe up for all apps</string>\n    <string name=\"search_hint\">Search apps or calculate (e.g. 24*15)</string>\n    <string name=\"safe_banner\">Safe mode: Keel crashed repeatedly, so defaults are loaded. Tap to recover.</string>\n    <string name=\"health_title\">Keel health &amp; help</string>\n    <string name=\"btn_set_default\">Set Keel as home app</string>\n    <string name=\"btn_grant_shizuku\">Grant Shizuku permission</string>\n    <string name=\"btn_apply_shizuku\">Apply all Shizuku fixes</string>\n    <string name=\"btn_copy_report\">Copy debug report</string>\n    <string name=\"troubleshoot_title\">OEM troubleshooting</string>\n    <string name=\"home_settings_title\">Home settings</string>\n    <string name=\"keel_settings_title\">Keel settings</string>\n    <string name=\"btn_exit_safe\">Exit safe mode</string>\n    <string name=\"btn_fix\">Fix</string>\n    <string name=\"btn_open_home\">Open Keel Home</string>\n</resources>\n"
+  },
+  {
+    "path": "app/src/main/res/values/styles.xml",
+    "group": "resources",
+    "language": "xml",
+    "status": "updated",
+    "summary": "Android resource: styles.xml",
+    "content": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources>\n    <style name=\"Theme.Keel\" parent=\"android:Theme.DeviceDefault.NoActionBar\">\n        <item name=\"android:windowBackground\">@color/keel_ink</item>\n        <item name=\"android:statusBarColor\">@color/transparent</item>\n        <item name=\"android:navigationBarColor\">@color/transparent</item>\n    </style>\n\n    <style name=\"Theme.Keel.Home\" parent=\"android:Theme.DeviceDefault.Wallpaper.NoTitleBar\">\n        <item name=\"android:statusBarColor\">@color/transparent</item>\n        <item name=\"android:navigationBarColor\">@color/transparent</item>\n    </style>\n</resources>\n"
+  },
+  {
+    "path": "app/src/test/java/dev/keel/launcher/core/apps/AppCategoriesTest.kt",
+    "group": "tests",
+    "language": "kotlin",
+    "status": "new",
+    "summary": "JUnit unit tests: AppCategoriesTest",
+    "content": "package dev.keel.launcher.core.apps\n\nimport org.junit.Assert.assertEquals\nimport org.junit.Test\n\nclass AppCategoriesTest {\n    @Test fun classifiesAppsAutomaticallyAndRespectsOverrides() {\n        assertEquals(\"Social\", AppCategories.classify(\"com.whatsapp\", \"WhatsApp\"))\n        assertEquals(\"Media\", AppCategories.classify(\"com.spotify.music\", \"Spotify\"))\n        assertEquals(\"Finance\", AppCategories.classify(\"com.binance.dev\", \"Binance\"))\n        assertEquals(\"Work\", AppCategories.classify(\"com.google.android.gm\", \"Gmail\"))\n        assertEquals(\"Games\", AppCategories.classify(\"com.chess\", \"Chess\"))\n        assertEquals(\"Tools\", AppCategories.classify(\"com.android.calculator2\", \"Calculator\"))\n        assertEquals(\"Work\", AppCategories.classify(\"com.spotify.music\", \"Spotify\", mapOf(\"com.spotify.music\" to \"Work\")))\n    }\n}\n"
+  },
+  {
+    "path": "app/src/test/java/dev/keel/launcher/core/compat/NavigationDiagnosticsTest.kt",
+    "group": "tests",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "JUnit unit tests: NavigationDiagnosticsTest",
+    "content": "package dev.keel.launcher.core.compat\n\nimport org.junit.Assert.assertEquals\nimport org.junit.Test\n\nclass NavigationDiagnosticsTest {\n    @Test fun hyperOsGestureModeIsHonestlyReportedOemRestricted() {\n        val report = NavigationDiagnostics.evaluate(OemFamily.HYPEROS, systemNavMode = 2)\n        assertEquals(NavCompatStatus.OEM_RESTRICTED, report.status)\n    }\n\n    @Test fun threeButtonModeIsAlwaysButtonMode() {\n        val report = NavigationDiagnostics.evaluate(OemFamily.HYPEROS, systemNavMode = 0)\n        assertEquals(NavCompatStatus.BUTTON_MODE, report.status)\n    }\n\n    @Test fun aospGestureModeIsSupported() {\n        val report = NavigationDiagnostics.evaluate(OemFamily.AOSP, systemNavMode = 2)\n        assertEquals(NavCompatStatus.SUPPORTED, report.status)\n    }\n}\n"
+  },
+  {
+    "path": "app/src/test/java/dev/keel/launcher/core/compat/OemFixCatalogTest.kt",
+    "group": "tests",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "JUnit unit tests: OemFixCatalogTest",
+    "content": "package dev.keel.launcher.core.compat\n\nimport org.junit.Assert.assertTrue\nimport org.junit.Test\n\nclass OemFixCatalogTest {\n    @Test fun hyperOsIncludesNavigationBridge() {\n        val ids = OemFixCatalog.forFamily(OemFamily.HYPEROS).map { it.id }\n        assertTrue(\"hyperos_nav\" in ids)\n        assertTrue(\"hyperos_appops\" in ids)\n    }\n\n    @Test fun aospExcludesXiaomiSpecificRules() {\n        val ids = OemFixCatalog.forFamily(OemFamily.AOSP).map { it.id }\n        assertTrue(\"hyperos_nav\" !in ids)\n        assertTrue(\"doze_exempt\" in ids)\n    }\n}\n"
+  },
+  {
+    "path": "app/src/test/java/dev/keel/launcher/core/folders/FolderStoreTest.kt",
+    "group": "tests",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "JUnit unit tests: FolderStoreTest",
+    "content": "package dev.keel.launcher.core.folders\n\nimport org.junit.Assert.assertEquals\nimport org.junit.Test\n\nclass FolderStoreTest {\n    @Test fun selfHealsUninstalledPackagesAndDropsEmptyFolders() {\n        val folders = listOf(\n            LauncherFolder(\"a\", \"Tools\", listOf(\"com.one\", \"com.gone\")),\n            LauncherFolder(\"b\", \"Empty\", listOf(\"com.gone\")),\n        )\n        val healed = FolderStore.selfHeal(folders, setOf(\"com.one\"))\n        assertEquals(1, healed.size)\n        assertEquals(listOf(\"com.one\"), healed[0].packages)\n    }\n\n    @Test fun renamesAndTrimsFolderSafely() {\n        val list = listOf(LauncherFolder(\"a\", \"Old\", listOf(\"com.one\")))\n        assertEquals(\"Media\", FolderStore.rename(list, \"a\", \"  Media  \")[0].name)\n        assertEquals(\"Folder\", FolderStore.rename(list, \"a\", \"   \")[0].name)\n    }\n}\n"
+  },
+  {
+    "path": "app/src/test/java/dev/keel/launcher/core/healer/BackupManagerTest.kt",
+    "group": "tests",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "JUnit unit tests: BackupManagerTest",
+    "content": "package dev.keel.launcher.core.healer\n\nimport org.junit.Assert.assertEquals\nimport org.junit.Assert.assertFalse\nimport org.junit.Assert.assertTrue\nimport org.junit.Test\n\nclass BackupManagerTest {\n    @Test fun exportsAndRestoresVersionedBackup() {\n        val original = KeelConfig(dock = listOf(\"a.b\", \"c.d\"), themeMode = \"AMOLED\", iconShape = \"CIRCLE\")\n        val exported = BackupManager.export(original, \"2.0.0-keel\")\n        val restored = BackupManager.validateAndParse(exported)\n        assertTrue(restored.ok)\n        assertEquals(original, restored.config)\n    }\n\n    @Test fun rejectsCorruptJsonWithoutCrashing() {\n        val res = BackupManager.validateAndParse(\"{broken-json\")\n        assertFalse(res.ok)\n    }\n\n    @Test fun rejectsUnknownBackupSchemaVersion() {\n        val res = BackupManager.validateAndParse(\"\"\"{\"keelBackupVersion\":99,\"config\":{\"v\":2,\"dock\":[]}}\"\"\")\n        assertFalse(res.ok)\n    }\n}\n"
+  },
+  {
+    "path": "app/src/test/java/dev/keel/launcher/core/healer/CrashPolicyTest.kt",
+    "group": "tests",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "JUnit unit tests: CrashPolicyTest",
+    "content": "package dev.keel.launcher.core.healer\n\nimport org.junit.Assert.assertFalse\nimport org.junit.Assert.assertTrue\nimport org.junit.Test\n\nclass CrashPolicyTest {\n    private val now = 1_000_000_000L\n\n    @Test fun twoCrashesIsNotSafeMode() {\n        assertFalse(CrashPolicy.shouldEnterSafeMode(listOf(now - 1000, now - 500), now))\n    }\n\n    @Test fun threeRecentCrashesIsSafeMode() {\n        assertTrue(CrashPolicy.shouldEnterSafeMode(listOf(now - 3000, now - 2000, now - 1000), now))\n    }\n\n    @Test fun oldCrashesAreIgnored() {\n        val old = now - CrashPolicy.WINDOW_MS - 1\n        assertFalse(CrashPolicy.shouldEnterSafeMode(listOf(old, old, old), now))\n    }\n\n    @Test fun futureCrashesAreIgnored() {\n        assertFalse(CrashPolicy.shouldEnterSafeMode(listOf(now + 1000, now + 2000, now + 3000), now))\n    }\n}\n"
+  },
+  {
+    "path": "app/src/test/java/dev/keel/launcher/core/healer/KeelConfigTest.kt",
+    "group": "tests",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "JUnit unit tests: KeelConfigTest",
+    "content": "package dev.keel.launcher.core.healer\n\nimport dev.keel.launcher.core.folders.LauncherFolder\nimport dev.keel.launcher.core.widgets.WidgetPlacement\nimport org.junit.Assert.assertEquals\nimport org.junit.Assert.assertNull\nimport org.junit.Test\n\nclass KeelConfigTest {\n    @Test fun roundTripV3() {\n        val c = KeelConfig(\n            dock = listOf(\"a.b\", \"c.d\"),\n            hiddenPkgs = listOf(\"x.y\"),\n            pages = listOf(listOf(\"p.1\", \"p.2\"), listOf(\"p.3\")),\n            folders = listOf(LauncherFolder(\"f1\", \"Media\", listOf(\"m.1\"), \"#2C1E3F\", \"GLASS\", 0, 3)),\n            widgets = listOf(WidgetPlacement(42, 0, 160, \"Clock\")),\n            themeMode = \"AMOLED\",\n            accentHex = \"#60A5FA\",\n            swipeDownAction = \"SEARCH\",\n            badgeStyle = \"DOT\",\n        )\n        assertEquals(c, KeelConfig.fromJson(c.toJson()))\n    }\n\n    @Test fun migratesV1AndV2() {\n        val v1 = \"\"\"{\"v\":1,\"dock\":[\"a.b\",\"c.d\"]}\"\"\"\n        assertEquals(listOf(\"a.b\", \"c.d\"), KeelConfig.fromJson(v1)?.dock)\n        val v2 = \"\"\"{\"v\":2,\"dock\":[\"a\",\"b\"],\"drawerSort\":\"RECENT\",\"themeMode\":\"FROSTED\"}\"\"\"\n        val parsed = KeelConfig.fromJson(v2)\n        assertEquals(\"RECENT_INSTALL\", parsed?.drawerSort)\n        assertEquals(\"FROSTED\", parsed?.themeMode)\n    }\n\n    @Test fun garbageReturnsNull() {\n        assertNull(KeelConfig.fromJson(\"{not json\"))\n        assertNull(KeelConfig.fromJson(\"\"))\n        assertNull(KeelConfig.fromJson(null))\n    }\n\n    @Test fun wrongVersionReturnsNull() {\n        assertNull(KeelConfig.fromJson(\"\"\"{\"v\":99,\"dock\":[]}\"\"\"))\n    }\n\n    @Test fun v2DockCapsAtFiveAndV3CapsAtSix() {\n        val rawV2 = \"\"\"{\"v\":2,\"dock\":[\"a\",\"a\",\"\",\"b\",\"c\",\"d\",\"e\",\"f\"]}\"\"\"\n        assertEquals(listOf(\"a\", \"b\", \"c\", \"d\", \"e\"), KeelConfig.fromJson(rawV2)?.dock)\n        val rawV3 = \"\"\"{\"v\":3,\"dock\":[\"a\",\"b\",\"c\",\"d\",\"e\",\"f\",\"g\"]}\"\"\"\n        assertEquals(listOf(\"a\", \"b\", \"c\", \"d\", \"e\", \"f\"), KeelConfig.fromJson(rawV3)?.dock)\n    }\n}\n"
+  },
+  {
+    "path": "app/src/test/java/dev/keel/launcher/core/health/TroubleshootDetectorTest.kt",
+    "group": "tests",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "JUnit unit tests: TroubleshootDetectorTest",
+    "content": "package dev.keel.launcher.core.health\n\nimport dev.keel.launcher.core.compat.DeviceProfile\nimport dev.keel.launcher.core.compat.OemFamily\nimport org.junit.Assert.assertTrue\nimport org.junit.Test\n\nclass TroubleshootDetectorTest {\n    @Test fun detectsHyperOsGesturesBadgesAndAnimations() {\n        val profile = DeviceProfile(\"Xiaomi\", \"Redmi Note 13 Pro 4G\", 35, \"15\", OemFamily.HYPEROS, \"OS3.0\")\n        val ids = TroubleshootDetector.detect(profile, animationsZeroed = true, badgesDisabled = true, batteryRestricted = true).map { it.id }\n        assertTrue(\"hyperos_gestures\" in ids)\n        assertTrue(\"anim_zero\" in ids)\n        assertTrue(\"badges\" in ids)\n        assertTrue(\"battery\" in ids)\n    }\n}\n"
+  },
+  {
+    "path": "app/src/test/java/dev/keel/launcher/core/search/QuickSearchEngineTest.kt",
+    "group": "tests",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "JUnit unit tests: QuickSearchEngineTest",
+    "content": "package dev.keel.launcher.core.search\n\nimport org.junit.Assert.assertEquals\nimport org.junit.Assert.assertNull\nimport org.junit.Test\n\nclass QuickSearchEngineTest {\n    @Test fun evaluatesBasicArithmetic() {\n        assertEquals(\"360\", QuickSearchEngine.evaluateMath(\"24*15\"))\n        assertEquals(\"41\", QuickSearchEngine.evaluateMath(\"(100-18)/2\"))\n        assertEquals(\"7.5\", QuickSearchEngine.evaluateMath(\"15/2\"))\n    }\n\n    @Test fun rejectsUnsafeOrNonMathStrings() {\n        assertNull(QuickSearchEngine.evaluateMath(\"10/0\"))\n        assertNull(QuickSearchEngine.evaluateMath(\"12345\"))\n        assertNull(QuickSearchEngine.evaluateMath(\"rm -rf /\"))\n    }\n}\n"
+  },
+  {
+    "path": "app/src/test/java/dev/keel/launcher/core/search/SearchProvidersTest.kt",
+    "group": "tests",
+    "language": "kotlin",
+    "status": "new",
+    "summary": "JUnit unit tests: SearchProvidersTest",
+    "content": "package dev.keel.launcher.core.search\n\nimport org.junit.Assert.assertTrue\nimport org.junit.Test\n\nclass SearchProvidersTest {\n    @Test fun buildsEncodedHttpsSearchUrlsAndBlocksUnsafeCustomTemplates() {\n        assertTrue(SearchProviders.buildUrl(\"DUCKDUCKGO\", \"hello world\").startsWith(\"https://duckduckgo.com/?q=hello+world\"))\n        assertTrue(SearchProviders.buildUrl(\"BRAVE\", \"keel\").startsWith(\"https://search.brave.com/search?q=keel\"))\n        assertTrue(SearchProviders.buildUrl(\"CUSTOM\", \"test\", \"https://kagi.com/search?q={q}\").startsWith(\"https://kagi.com/search?q=test\"))\n        assertTrue(SearchProviders.buildUrl(\"CUSTOM\", \"test\", \"http://evil.example/?q={q}\").startsWith(\"https://www.google.com/search?q=test\"))\n    }\n}\n"
+  },
+  {
+    "path": "app/src/test/java/dev/keel/launcher/core/shizuku/ShizukuCommandsTest.kt",
+    "group": "tests",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "JUnit unit tests: ShizukuCommandsTest",
+    "content": "package dev.keel.launcher.core.shizuku\n\nimport org.junit.Assert.assertTrue\nimport org.junit.Test\n\nclass ShizukuCommandsTest {\n    @Test fun everyCommandHasNonEmptyApplyAndRollback() {\n        ShizukuCommandId.entries.forEach { id ->\n            val pair = ShizukuCommands.build(id, \"dev.keel.launcher\")\n            assertTrue(pair.apply.isNotBlank())\n            assertTrue(pair.rollback.isNotBlank())\n        }\n    }\n\n    @Test(expected = IllegalArgumentException::class)\n    fun rejectsShellInjectionPackage() {\n        ShizukuCommands.build(ShizukuCommandId.EXEMPT_DOZE, \"dev.keel; rm -rf /\")\n    }\n}\n"
+  },
+  {
+    "path": "app/src/test/java/dev/keel/launcher/core/shizuku/ShizukuExecutorTest.kt",
+    "group": "tests",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "JUnit unit tests: ShizukuExecutorTest",
+    "content": "package dev.keel.launcher.core.shizuku\n\nimport org.junit.Assert.assertNotNull\nimport org.junit.Assert.assertNull\nimport org.junit.Assert.assertTrue\nimport org.junit.Test\n\nclass ShizukuExecutorTest {\n    @Test fun rejectsInvalidPackageName() {\n        val err = ShizukuExecutor.validate(ShizukuCommandId.EXEMPT_DOZE, \"bad;reboot\", true)\n        assertNotNull(err)\n    }\n\n    @Test fun rejectsWhenNotReady() {\n        val err = ShizukuExecutor.validate(ShizukuCommandId.EXEMPT_DOZE, \"dev.keel.launcher\", false)\n        assertNotNull(err)\n    }\n\n    @Test fun allowsValidAuthorizedCommand() {\n        val err = ShizukuExecutor.validate(ShizukuCommandId.ENABLE_NOTIFICATION_BADGES, \"dev.keel.launcher\", true)\n        assertNull(err)\n    }\n\n    @Test fun dryRunRecordsAuditEntry() {\n        val res = ShizukuExecutor.execute(ShizukuCommandId.UNLOCK_PEAK_REFRESH, \"dev.keel.launcher\", dryRun = true)\n        assertTrue(res.ok)\n    }\n}\n"
+  },
+  {
+    "path": "app/src/test/java/dev/keel/launcher/core/update/UpdateCheckerTest.kt",
+    "group": "tests",
+    "language": "kotlin",
+    "status": "updated",
+    "summary": "JUnit unit tests: UpdateCheckerTest",
+    "content": "package dev.keel.launcher.core.update\n\nimport org.junit.Assert.assertEquals\nimport org.junit.Assert.assertFalse\nimport org.junit.Assert.assertNull\nimport org.junit.Assert.assertTrue\nimport org.junit.Test\n\nclass UpdateCheckerTest {\n    @Test fun normalizesValidGithubReposAndRejectsInjection() {\n        assertEquals(\"alice/keel-launcher\", UpdateChecker.normalizeRepo(\"https://github.com/alice/keel-launcher.git\"))\n        assertEquals(\"alice/keel-launcher\", UpdateChecker.normalizeRepo(\"alice/keel-launcher/\"))\n        assertNull(UpdateChecker.normalizeRepo(\"https://evil.example/alice/keel\"))\n        assertNull(UpdateChecker.normalizeRepo(\"alice/../../etc\"))\n        assertNull(UpdateChecker.normalizeRepo(\"just-a-name\"))\n    }\n\n    @Test fun comparesSemanticVersionsSafely() {\n        assertTrue(UpdateChecker.isNewerVersion(\"2.0.0-keel\", \"v2.1.0-keel\"))\n        assertTrue(UpdateChecker.isNewerVersion(\"2.0.0\", \"2.0.1\"))\n        assertFalse(UpdateChecker.isNewerVersion(\"2.0.0-keel\", \"2.0.0-keel\"))\n        assertFalse(UpdateChecker.isNewerVersion(\"2.1.0\", \"v2.0.9\"))\n    }\n\n    @Test fun parsesLatestReleaseAndSelectsHttpsApkAsset() {\n        val sample = \"\"\"{\n            \"tag_name\": \"v2.1.0-keel\",\n            \"name\": \"Keel 2.1.0\",\n            \"published_at\": \"2026-12-20T01:00:00Z\",\n            \"html_url\": \"https://github.com/alice/keel-launcher/releases/tag/v2.1.0-keel\",\n            \"assets\": [\n                {\"name\": \"checksum.txt\", \"browser_download_url\": \"https://github.com/alice/keel-launcher/releases/download/v2.1.0/checksum.txt\"},\n                {\"name\": \"app-debug.apk\", \"browser_download_url\": \"https://github.com/alice/keel-launcher/releases/download/v2.1.0/app-debug.apk\"}\n            ]\n        }\"\"\"\n        val res = UpdateChecker.parseReleaseJson(sample, \"2.0.0-keel\")\n        assertTrue(res.ok)\n        assertTrue(res.hasUpdate)\n        assertEquals(\"https://github.com/alice/keel-launcher/releases/download/v2.1.0/app-debug.apk\", res.apkUrl)\n    }\n}\n"
+  },
+  {
+    "path": "build.gradle.kts",
+    "group": "root",
+    "language": "gradle",
+    "status": "updated",
+    "summary": "AGP 8.7.3 + Kotlin 2.0.21",
+    "content": "plugins {\n    id(\"com.android.application\") version \"8.7.3\" apply false\n    id(\"org.jetbrains.kotlin.android\") version \"2.0.21\" apply false\n}\n"
+  },
+  {
+    "path": "docs/ARCHITECTURE.md",
+    "group": "docs",
+    "language": "markdown",
+    "status": "updated",
+    "summary": "Architecture documentation",
+    "content": "# Keel Architecture\n\nKeel keeps Android framework code thin and puts rules, parsing, and command catalogs in pure Kotlin classes with JVM unit tests.\n\n## Packages\n- `core/compat/`: `DeviceProfile` (detects OEM & ROM version) + `OemFixCatalog` (multi-OEM restrictions + rollback commands).\n- `core/shizuku/`: `ShizukuCommands` (allowlisted pure command builder, no arbitrary user shell injection) + `ShizukuBridge` (binder state, permission request, safe process execution).\n- `core/healer/`: `CrashPolicy` (pure crash-loop threshold), `CrashGuard` (safe mode & sync commit), `KeelConfig` (v2 JSON with v1 migration), `ConfigStore` (`current` + `last_good` rollback).\n- `core/health/`: `HealthChecks` (evaluates device & OEM state with Intent + Shizuku fixes), `DebugReport` (copyable plain-text report).\n- `home/`: `HomeActivity`, `HomeMenus`, `AppRepository`, `AppAdapter`, `AppEntry`.\n- `health/`: `HealthActivity` (setup wizard, Shizuku permission, one-tap fix & rollback, debug report).\n\n## Safety invariants\n1. Every Shizuku command is referenced by ID from `ShizukuCommands` and has a matching rollback command.\n2. Config writes always snapshot the previous valid JSON to `last_good`.\n3. Three crashes within 5 minutes trigger Safe Mode (defaults loaded, writes paused) until user recovers.\n4. Network is strictly opt-in for user-triggered GitHub Releases update checks (`UpdateChecker`); zero telemetry, zero ads.\n"
+  },
+  {
+    "path": "gradle.properties",
+    "group": "root",
+    "language": "properties",
+    "status": "updated",
+    "summary": "JVM & AndroidX flags",
+    "content": "org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8\nandroid.useAndroidX=true\nandroid.nonTransitiveRClass=true\nkotlin.code.style=official\n"
+  },
+  {
+    "path": "settings.gradle.kts",
+    "group": "root",
+    "language": "gradle",
+    "status": "updated",
+    "summary": "Root Keel project config",
+    "content": "pluginManagement {\n    repositories {\n        google()\n        mavenCentral()\n        gradlePluginPortal()\n    }\n}\ndependencyResolutionManagement {\n    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)\n    repositories {\n        google()\n        mavenCentral()\n    }\n}\nrootProject.name = \"Keel\"\ninclude(\":app\")\n"
+  }
+];
+
 export function buildProjectFiles(repoSlug?: string): ProjectFile[] {
   const cleanRepo = normalizeGithubRepoSlug(repoSlug);
-  const readme = README_MD
-    .replace('__KEEL_REPO_LABEL__', cleanRepo ? `\`https://github.com/${cleanRepo}\`` : 'e.g. `username/keel-launcher`')
-    .replace(
-      '__KEEL_RELEASES_URL__',
-      cleanRepo ? `https://github.com/${cleanRepo}/releases/latest` : '`https://github.com/<owner>/<repo>/releases/latest`',
-    );
-  const updateChecker = UPDATE_CHECKER_KT.replace('__DEFAULT_KEEL_REPO__', cleanRepo);
-
-  return [
-    { path: '.github/workflows/build.yml', group: 'ci', language: 'yaml', status: 'fixed', summary: 'Builds APK + updates single-repo Latest GitHub Release on push to main', content: BUILD_YML },
-    { path: '.github/copilot-instructions.md', group: 'ci', language: 'markdown', status: 'updated', summary: 'Synced CI instructions', content: COPILOT_MD },
-    { path: '.gitignore', group: 'root', language: 'text', status: 'updated', summary: 'Android Gradle gitignore', content: GITIGNORE },
-    { path: 'build.gradle.kts', group: 'root', language: 'gradle', status: 'updated', summary: 'AGP 8.7.3 + Kotlin 2.0.21', content: ROOT_GRADLE },
-    { path: 'gradle.properties', group: 'root', language: 'properties', status: 'updated', summary: 'JVM & AndroidX flags', content: GRADLE_PROPS },
-    { path: 'settings.gradle.kts', group: 'root', language: 'gradle', status: 'updated', summary: 'Root Keel project config', content: SETTINGS_GRADLE },
-    { path: 'README.md', group: 'docs', language: 'markdown', status: 'updated', summary: 'Single-repo direct update guide + Shizuku & OEM notes', content: readme },
-    { path: 'AGENTS.md', group: 'docs', language: 'markdown', status: 'fixed', summary: 'Fixed "keelp" typo & Shizuku dependency note', content: AGENTS_MD },
-    { path: 'docs/ARCHITECTURE.md', group: 'docs', language: 'markdown', status: 'new', summary: 'Added missing architecture documentation', content: ARCH_MD },
-
-    { path: 'app/build.gradle.kts', group: 'app', language: 'gradle', status: 'new', summary: 'Complete module build file with Shizuku API', content: APP_GRADLE },
-    { path: 'app/proguard-rules.pro', group: 'app', language: 'text', status: 'new', summary: 'Keeps Shizuku binder classes on release builds', content: PROGUARD_RULES },
-    { path: 'app/src/main/AndroidManifest.xml', group: 'app', language: 'xml', status: 'new', summary: 'HOME launcher, TroubleshootActivity, BadgeListenerService, ShizukuProvider & opt-in INTERNET', content: MANIFEST_XML },
-
-    { path: 'app/src/main/java/dev/keel/launcher/KeelApp.kt', group: 'kotlin', language: 'kotlin', status: 'updated', summary: 'Boots CrashGuard & ShizukuBridge', content: KEEL_APP_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/core/compat/DeviceProfile.kt', group: 'kotlin', language: 'kotlin', status: 'updated', summary: 'Multi-OEM detection (HyperOS, One UI, ColorOS, OriginOS, etc.)', content: DEVICE_PROFILE_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/core/compat/OemFixCatalog.kt', group: 'kotlin', language: 'kotlin', status: 'updated', summary: 'Maps OEM families to honest reversible Shizuku command IDs', content: OEM_FIX_CATALOG_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/core/compat/NavigationDiagnostics.kt', group: 'kotlin', language: 'kotlin', status: 'new', summary: 'Honest 5-state navigation compatibility inspector (no fake gestures)', content: NAVIGATION_DIAGNOSTICS_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/core/update/UpdateChecker.kt', group: 'kotlin', language: 'kotlin', status: 'new', summary: 'Opt-in HTTPS GitHub Releases updater with strict owner/repo validation', content: updateChecker },
-    { path: 'app/src/main/java/dev/keel/launcher/core/shizuku/ShizukuCommands.kt', group: 'kotlin', language: 'kotlin', status: 'fixed', summary: 'Never hides nav bar on HyperOS; added RESTORE_THREE_BUTTON_NAV', content: SHIZUKU_COMMANDS_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/core/shizuku/ShizukuBridge.kt', group: 'kotlin', language: 'kotlin', status: 'new', summary: 'Safe Shizuku binder & timeout shell runner', content: SHIZUKU_BRIDGE_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/core/shizuku/ShizukuStatusMonitor.kt', group: 'kotlin', language: 'kotlin', status: 'new', summary: 'Automatic Shizuku binder & permission status monitor', content: SHIZUKU_STATUS_MONITOR_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/core/shizuku/ShizukuExecutor.kt', group: 'kotlin', language: 'kotlin', status: 'new', summary: 'Secure command execution wrapper with validation & audit log', content: SHIZUKU_EXECUTOR_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/core/shizuku/ShizukuConnectionPrompt.kt', group: 'kotlin', language: 'kotlin', status: 'new', summary: 'Connection dialog guiding Wireless Debugging setup', content: SHIZUKU_PROMPT_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/core/notifications/BadgeListenerService.kt', group: 'kotlin', language: 'kotlin', status: 'new', summary: 'NotificationListenerService tracking unread badge counts', content: BADGE_LISTENER_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/core/healer/CrashPolicy.kt', group: 'kotlin', language: 'kotlin', status: 'updated', summary: 'Crash-loop threshold policy', content: CRASH_POLICY_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/core/healer/CrashGuard.kt', group: 'kotlin', language: 'kotlin', status: 'updated', summary: 'Safe mode recorder with sync commit', content: CRASH_GUARD_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/core/healer/KeelConfig.kt', group: 'kotlin', language: 'kotlin', status: 'updated', summary: 'v2 config with persistent labels, home grid, theme, QSB & sort', content: KEEL_CONFIG_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/core/healer/ConfigStore.kt', group: 'kotlin', language: 'kotlin', status: 'updated', summary: 'Atomic current + last_good rollback store', content: CONFIG_STORE_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/core/healer/BackupManager.kt', group: 'kotlin', language: 'kotlin', status: 'new', summary: 'Validated versioned JSON backup export & restore', content: BACKUP_MANAGER_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/core/healer/LayoutPreset.kt', group: 'kotlin', language: 'kotlin', status: 'new', summary: 'Lawnchair-style icon shape, grid, QSB, and theme preset', content: LAYOUT_PRESET_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/core/search/QuickSearchEngine.kt', group: 'kotlin', language: 'kotlin', status: 'new', summary: 'Safe instant math evaluator & quick search helper', content: QUICK_SEARCH_ENGINE_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/core/folders/FolderStore.kt', group: 'kotlin', language: 'kotlin', status: 'new', summary: 'Folder CRUD and uninstalled-package self-healing', content: FOLDER_STORE_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/core/health/HealthChecks.kt', group: 'kotlin', language: 'kotlin', status: 'updated', summary: 'Shizuku + NavigationDiagnostics + Badges dual-path checks', content: HEALTH_CHECKS_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/core/health/TroubleshootDetector.kt', group: 'kotlin', language: 'kotlin', status: 'updated', summary: 'Honest HyperOS 3-button restore, 0x animations, refresh & badges', content: TROUBLESHOOT_DETECTOR_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/core/health/DebugReport.kt', group: 'kotlin', language: 'kotlin', status: 'updated', summary: 'Includes Shizuku status & ROM version', content: DEBUG_REPORT_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/health/HealthActivity.kt', group: 'kotlin', language: 'kotlin', status: 'fixed', summary: 'Styled dark cards, WindowInsets bottom padding & nav links', content: HEALTH_ACTIVITY_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/health/TroubleshootActivity.kt', group: 'kotlin', language: 'kotlin', status: 'updated', summary: 'Live NavigationDiagnostics, styled cards & inset padding', content: TROUBLESHOOT_ACTIVITY_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/settings/HomeSettingsActivity.kt', group: 'kotlin', language: 'kotlin', status: 'updated', summary: 'Quick Lawnchair toggles linking into KeelSettingsActivity', content: HOME_SETTINGS_ACTIVITY_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/settings/KeelSettingsActivity.kt', group: 'kotlin', language: 'kotlin', status: 'new', summary: 'Searchable persistent settings, backup/restore & GitHub repo updater', content: KEEL_SETTINGS_ACTIVITY_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/ui/IconShapeMask.kt', group: 'kotlin', language: 'kotlin', status: 'new', summary: 'Adaptive icon outline clipper (Squircle/Circle/Rounded/Teardrop)', content: ICON_SHAPE_MASK_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/ui/AtAGlanceView.kt', group: 'kotlin', language: 'kotlin', status: 'fixed', summary: 'Fixed ShizukuBridge & DeviceProfile.romLabel() references', content: AT_A_GLANCE_VIEW_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/ui/FolderDialog.kt', group: 'kotlin', language: 'kotlin', status: 'new', summary: 'Folder popup dialog with launch, rename & delete', content: FOLDER_DIALOG_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/home/AppEntry.kt', group: 'kotlin', language: 'kotlin', status: 'updated', summary: 'App entry data class', content: APP_ENTRY_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/home/AppAdapter.kt', group: 'kotlin', language: 'kotlin', status: 'updated', summary: 'DiffUtil + adaptive IconShapeMask, custom labels & badges', content: APP_ADAPTER_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/home/AppRepository.kt', group: 'kotlin', language: 'kotlin', status: 'fixed', summary: 'Fixed executor leak, deduped components & null labels', content: APP_REPO_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/home/AppCustomizeDialog.kt', group: 'kotlin', language: 'kotlin', status: 'new', summary: 'Rename, reset label, dock, home grid, hide, info & uninstall', content: APP_CUSTOMIZE_DIALOG_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/home/HomeMenus.kt', group: 'kotlin', language: 'kotlin', status: 'updated', summary: 'Keel settings, hidden apps, troubleshoot, health & lock', content: HOME_MENUS_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/home/HomeDrawerController.kt', group: 'kotlin', language: 'kotlin', status: 'new', summary: 'Solid non-bleed drawer, search, calc card, sort & hidden apps', content: HOME_DRAWER_CONTROLLER_KT },
-    { path: 'app/src/main/java/dev/keel/launcher/home/HomeActivity.kt', group: 'kotlin', language: 'kotlin', status: 'updated', summary: 'Scrim, At a Glance, QSB, dock, insets & gesture delegation', content: HOME_ACTIVITY_KT },
-
-    { path: 'app/src/main/res/drawable/bg_home_scrim.xml', group: 'resources', language: 'xml', status: 'new', summary: 'Vertical wallpaper contrast scrim for readable text', content: BG_HOME_SCRIM_XML },
-    { path: 'app/src/main/res/drawable/bg_dock_pill.xml', group: 'resources', language: 'xml', status: 'new', summary: 'Frosted rounded dock pill drawable', content: BG_DOCK_PILL_XML },
-    { path: 'app/src/main/res/drawable/bg_search_pill.xml', group: 'resources', language: 'xml', status: 'new', summary: 'Rounded search bar pill drawable', content: BG_SEARCH_PILL_XML },
-    { path: 'app/src/main/res/drawable/bg_card.xml', group: 'resources', language: 'xml', status: 'new', summary: 'Dark Keel card container drawable', content: BG_CARD_XML },
-    { path: 'app/src/main/res/drawable/bg_btn_amber.xml', group: 'resources', language: 'xml', status: 'new', summary: 'Amber primary button drawable', content: BG_BTN_AMBER_XML },
-    { path: 'app/src/main/res/drawable/bg_btn_outline.xml', group: 'resources', language: 'xml', status: 'new', summary: 'Subtle outline button drawable', content: BG_BTN_OUTLINE_XML },
-    { path: 'app/src/main/res/layout/activity_home.xml', group: 'resources', language: 'xml', status: 'updated', summary: 'Scrim, At a Glance, home grid, frosted dock, QSB & solid drawer', content: ACTIVITY_HOME_XML },
-    { path: 'app/src/main/res/layout/activity_health.xml', group: 'resources', language: 'xml', status: 'fixed', summary: 'Styled cards, action buttons & bottom inset padding', content: ACTIVITY_HEALTH_XML },
-    { path: 'app/src/main/res/layout/activity_troubleshoot.xml', group: 'resources', language: 'xml', status: 'updated', summary: 'Styled troubleshooting dashboard with inset padding', content: ACTIVITY_TROUBLESHOOT_XML },
-    { path: 'app/src/main/res/layout/activity_home_settings.xml', group: 'resources', language: 'xml', status: 'new', summary: 'Lawnchair-style Home Settings layout', content: ACTIVITY_HOME_SETTINGS_XML },
-    { path: 'app/src/main/res/layout/activity_keel_settings.xml', group: 'resources', language: 'xml', status: 'new', summary: 'Searchable persistent Keel Settings layout', content: ACTIVITY_KEEL_SETTINGS_XML },
-    { path: 'app/src/main/res/layout/item_app.xml', group: 'resources', language: 'xml', status: 'updated', summary: 'App grid item with unread badge indicator', content: ITEM_APP_XML },
-    { path: 'app/src/main/res/layout/item_check.xml', group: 'resources', language: 'xml', status: 'updated', summary: 'Styled dark health/troubleshoot card row', content: ITEM_CHECK_XML },
-    { path: 'app/src/main/res/layout/item_dock.xml', group: 'resources', language: 'xml', status: 'updated', summary: 'Pinned dock icon slot', content: ITEM_DOCK_XML },
-    { path: 'app/src/main/res/drawable/ic_launcher_foreground.xml', group: 'resources', language: 'xml', status: 'updated', summary: 'Keel sailboat vector icon', content: IC_FOREGROUND_XML },
-    { path: 'app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml', group: 'resources', language: 'xml', status: 'updated', summary: 'Adaptive launcher icon', content: IC_LAUNCHER_XML },
-    { path: 'app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml', group: 'resources', language: 'xml', status: 'updated', summary: 'Round adaptive launcher icon', content: IC_LAUNCHER_XML },
-    { path: 'app/src/main/res/values/colors.xml', group: 'resources', language: 'xml', status: 'fixed', summary: 'Solid #F50B0F1A drawer + card/border/status colors', content: COLORS_XML },
-    { path: 'app/src/main/res/values/strings.xml', group: 'resources', language: 'xml', status: 'fixed', summary: 'Fixed typos + added Keel settings & drawer strings', content: STRINGS_XML },
-    { path: 'app/src/main/res/values/styles.xml', group: 'resources', language: 'xml', status: 'updated', summary: 'Transparent bar wallpaper theme', content: STYLES_XML },
-
-    { path: 'app/src/test/java/dev/keel/launcher/core/healer/CrashPolicyTest.kt', group: 'tests', language: 'kotlin', status: 'updated', summary: 'Added future clock-skew test', content: CRASH_POLICY_TEST_KT },
-    { path: 'app/src/test/java/dev/keel/launcher/core/healer/KeelConfigTest.kt', group: 'tests', language: 'kotlin', status: 'updated', summary: 'Tests v2 round-trip & v1 migration', content: KEEL_CONFIG_TEST_KT },
-    { path: 'app/src/test/java/dev/keel/launcher/core/healer/BackupManagerTest.kt', group: 'tests', language: 'kotlin', status: 'new', summary: 'Tests versioned backup export, corrupt JSON & schema guard', content: BACKUP_MANAGER_TEST_KT },
-    { path: 'app/src/test/java/dev/keel/launcher/core/compat/NavigationDiagnosticsTest.kt', group: 'tests', language: 'kotlin', status: 'new', summary: 'Tests HyperOS OEM RESTRICTED, BUTTON MODE & SUPPORTED states', content: NAVIGATION_DIAGNOSTICS_TEST_KT },
-    { path: 'app/src/test/java/dev/keel/launcher/core/update/UpdateCheckerTest.kt', group: 'tests', language: 'kotlin', status: 'new', summary: 'Tests repo validation, semver compare & HTTPS APK asset selection', content: UPDATE_CHECKER_TEST_KT },
-    { path: 'app/src/test/java/dev/keel/launcher/core/shizuku/ShizukuCommandsTest.kt', group: 'tests', language: 'kotlin', status: 'new', summary: 'Tests rollback coverage & shell-injection rejection', content: SHIZUKU_COMMANDS_TEST_KT },
-    { path: 'app/src/test/java/dev/keel/launcher/core/shizuku/ShizukuExecutorTest.kt', group: 'tests', language: 'kotlin', status: 'new', summary: 'Tests wrapper allowlist, readiness & dry-run audit', content: SHIZUKU_EXECUTOR_TEST_KT },
-    { path: 'app/src/test/java/dev/keel/launcher/core/compat/OemFixCatalogTest.kt', group: 'tests', language: 'kotlin', status: 'new', summary: 'Tests HyperOS vs AOSP filtering', content: OEM_CATALOG_TEST_KT },
-    { path: 'app/src/test/java/dev/keel/launcher/core/health/TroubleshootDetectorTest.kt', group: 'tests', language: 'kotlin', status: 'new', summary: 'Tests HyperOS restriction detection', content: TROUBLESHOOT_DETECTOR_TEST_KT },
-    { path: 'app/src/test/java/dev/keel/launcher/core/search/QuickSearchEngineTest.kt', group: 'tests', language: 'kotlin', status: 'new', summary: 'Tests safe math evaluator & injection rejection', content: QUICK_SEARCH_TEST_KT },
-    { path: 'app/src/test/java/dev/keel/launcher/core/folders/FolderStoreTest.kt', group: 'tests', language: 'kotlin', status: 'new', summary: 'Tests folder self-healing & safe rename', content: FOLDER_STORE_TEST_KT },
-  ];
+  return RAW_PROJECT_FILES.map((file) => {
+    if (file.path === 'README.md') {
+      return {
+        ...file,
+        content: file.content
+          .replace(
+            'e.g. `username/keel-launcher`',
+            cleanRepo ? `\`https://github.com/${cleanRepo}\`` : 'e.g. `username/keel-launcher`',
+          )
+          .replace(
+            '`https://github.com/<owner>/<repo>/releases/latest`',
+            cleanRepo ? `https://github.com/${cleanRepo}/releases/latest` : '`https://github.com/<owner>/<repo>/releases/latest`',
+          ),
+      };
+    }
+    if (file.path === 'app/src/main/java/dev/keel/launcher/core/update/UpdateChecker.kt') {
+      return {
+        ...file,
+        content: file.content.replace(
+          'const val DEFAULT_REPO = ""',
+          `const val DEFAULT_REPO = "${cleanRepo}"`,
+        ),
+      };
+    }
+    return file;
+  });
 }

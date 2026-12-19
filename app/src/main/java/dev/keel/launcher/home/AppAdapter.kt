@@ -1,39 +1,39 @@
 package dev.keel.launcher.home
 
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import dev.keel.launcher.R
 import dev.keel.launcher.core.healer.IconShape
+import dev.keel.launcher.core.healer.KeelConfig
+import dev.keel.launcher.core.icons.IconPackEngine
 import dev.keel.launcher.core.notifications.BadgeListenerService
+import dev.keel.launcher.core.theme.ThemeEngine
 import dev.keel.launcher.ui.IconShapeMask
 
+/** Full-featured app icon adapter supporting icon packs, custom icons, monochrome/themed, sizing, per-app hidden labels & custom badges. */
 class AppAdapter(
     private val onClick: (AppEntry) -> Unit,
     private val onLongClick: (View, AppEntry) -> Unit,
 ) : RecyclerView.Adapter<AppAdapter.VH>() {
 
     private var items: List<AppEntry> = emptyList()
-    private var iconShape: IconShape = IconShape.SQUIRCLE
-    private var showLabels: Boolean = true
-    private var showBadges: Boolean = true
-    private var customLabels: Map<String, String> = emptyMap()
+    private var cfg: KeelConfig = KeelConfig()
+    private var accentColor: Int = 0xFFFFB84D.toInt()
+    private var textColor: Int = 0xFFF1F5F9.toInt()
 
-    fun updateStyle(
-        shape: IconShape,
-        labels: Boolean,
-        badges: Boolean,
-        renames: Map<String, String>,
-    ) {
-        val changed = shape != iconShape || labels != showLabels || badges != showBadges || renames != customLabels
-        iconShape = shape
-        showLabels = labels
-        showBadges = badges
-        customLabels = renames
+    fun applyConfig(next: KeelConfig, accent: Int, labelColor: Int) {
+        val changed = next != cfg || accent != accentColor || labelColor != textColor
+        cfg = next
+        accentColor = accent
+        textColor = labelColor
         if (changed && items.isNotEmpty()) notifyItemRangeChanged(0, items.size)
     }
 
@@ -51,6 +51,7 @@ class AppAdapter(
     }
 
     class VH(view: View) : RecyclerView.ViewHolder(view) {
+        val iconFrame: FrameLayout = view.findViewById(R.id.iconFrame)
         val icon: ImageView = view.findViewById(R.id.icon)
         val badge: TextView = view.findViewById(R.id.badge)
         val label: TextView = view.findViewById(R.id.label)
@@ -63,14 +64,67 @@ class AppAdapter(
 
     override fun onBindViewHolder(holder: VH, position: Int) {
         val app = items[position]
-        holder.icon.setImageDrawable(app.icon)
-        IconShapeMask.apply(holder.icon, iconShape)
-        holder.label.visibility = if (showLabels) View.VISIBLE else View.GONE
-        holder.label.text = customLabels[app.pkg]?.takeIf { it.isNotBlank() } ?: app.label
-        val unread = if (showBadges) BadgeListenerService.unreadCount(app.pkg) else 0
-        holder.badge.visibility = if (unread > 0) View.VISIBLE else View.GONE
-        holder.badge.text = if (unread > 9) "9+" else unread.toString()
-        holder.itemView.setOnClickListener { onClick(app) }
+        val ctx = holder.itemView.context
+        val d = ctx.resources.displayMetrics.density
+        val shape = IconShape.entries.firstOrNull { it.name == cfg.iconShape } ?: IconShape.SQUIRCLE
+
+        val sizeDp = cfg.customIconSizes[app.pkg] ?: cfg.iconSizeDp
+        val px = (sizeDp.coerceIn(34, 72) * d).toInt()
+        holder.iconFrame.layoutParams = holder.iconFrame.layoutParams.apply {
+            width = px + (6 * d).toInt()
+            height = px + (6 * d).toInt()
+        }
+        holder.icon.layoutParams = (holder.icon.layoutParams as FrameLayout.LayoutParams).apply {
+            width = px
+            height = px
+            gravity = Gravity.CENTER
+        }
+
+        val resolved = IconPackEngine.resolve(ctx, app.pkg, app.component.flattenToShortString(), cfg.iconPackPkg, app.icon)
+        holder.icon.setImageDrawable(resolved)
+        IconShapeMask.apply(holder.icon, shape)
+        IconPackEngine.applyTreatment(holder.icon, cfg.monochromeIcons, cfg.themedIcons, accentColor)
+
+        val hideThisLabel = !cfg.showLabels || app.pkg in cfg.hiddenLabelPkgs
+        holder.label.visibility = if (hideThisLabel) View.GONE else View.VISIBLE
+        holder.label.text = cfg.customLabels[app.pkg]?.takeIf { it.isNotBlank() } ?: app.label
+        holder.label.setTextColor(textColor)
+        holder.label.textSize = (cfg.labelSizeSp * (cfg.textScale / 100f)).coerceIn(9f, 18f)
+
+        val unread = if (cfg.showBadges) BadgeListenerService.unreadCount(app.pkg) else 0
+        if (unread > 0) {
+            holder.badge.visibility = View.VISIBLE
+            val bSize = (cfg.badgeSizeDp.coerceIn(8, 24) * d).toInt()
+            val dot = cfg.badgeStyle == "DOT"
+            holder.badge.text = if (dot) "" else if (unread > 99) "99+" else unread.toString()
+            holder.badge.minWidth = if (dot) (10 * d).toInt() else bSize
+            holder.badge.layoutParams = (holder.badge.layoutParams as FrameLayout.LayoutParams).apply {
+                height = if (dot) (10 * d).toInt() else bSize
+                width = if (dot) (10 * d).toInt() else FrameLayout.LayoutParams.WRAP_CONTENT
+                gravity = when (cfg.badgePosition) {
+                    "TOP_LEFT" -> Gravity.TOP or Gravity.START
+                    "BOTTOM_RIGHT" -> Gravity.BOTTOM or Gravity.END
+                    else -> Gravity.TOP or Gravity.END
+                }
+            }
+            val bgColor = ThemeEngine.parseColor(cfg.badgeColorHex, accentColor)
+            holder.badge.background = GradientDrawable().apply {
+                cornerRadius = bSize.toFloat()
+                setColor(bgColor)
+            }
+        } else {
+            holder.badge.visibility = View.GONE
+        }
+
+        holder.itemView.contentDescription = holder.label.text
+        holder.itemView.setOnClickListener {
+            if (!cfg.reducedMotion) {
+                holder.icon.animate().scaleX(0.90f).scaleY(0.90f).setDuration(60).withEndAction {
+                    holder.icon.animate().scaleX(1f).scaleY(1f).setDuration(90).start()
+                    onClick(app)
+                }.start()
+            } else onClick(app)
+        }
         holder.itemView.setOnLongClickListener {
             onLongClick(it, app)
             true

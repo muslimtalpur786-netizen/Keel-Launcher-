@@ -29,7 +29,7 @@ import {
 export const CRASH_LIMIT = 3;
 export const CRASH_WINDOW_MS = 5 * 60 * 1000;
 export const MAX_DOCK = 5;
-export const KEEL_VERSION_NAME = '2.0.0-keel';
+export const KEEL_VERSION_NAME = '3.0.0-keel';
 export const KEEL_PACKAGE = 'dev.keel.launcher';
 
 export const OEM_PROFILES: Record<OemId, OemProfile> = {
