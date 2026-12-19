@@ -238,10 +238,10 @@ A small, stable, self-healing Android launcher built to handle restricted OEM ph
 - Lift Android 12–15 phantom process killer cap
 - Allow background activity/overlay & Xiaomi custom AppOps (10008/10021)
 - Expand notification shade on swipe-down & lock screen via keyevent 223 (keeps biometrics)
-- Apply HyperOS/MIUI navigation workaround (immersive nav bar + gesture pill hide)
+- Restore three-button navigation when HyperOS restricts gesture navigation; Keel never hides the system navigation bar.
 
 ## Honest OEM note
-No non-root app can rewrite proprietary \`com.miui.home\` SystemUI recents animations on HyperOS 2/3. Shizuku hides the bulky nav bar and enables edge-gesture helpers cleanly; if Xiaomi resets autostart after a reboot, re-open **Health & help** to re-apply or copy the debug report.
+No non-root app can rewrite proprietary \`com.miui.home\` SystemUI recents animations on HyperOS 2/3. HyperOS controls gesture navigation behavior, so Keel keeps the system navigation bar visible and reports OEM restrictions honestly. If Xiaomi resets autostart after a reboot, re-open **Health & help** to re-apply supported fixes or copy the debug report.
 
 ## Build locally
 \`\`\`sh
@@ -801,12 +801,13 @@ object ShizukuBridge {
         val finished = process.waitFor(TIMEOUT_SEC, TimeUnit.SECONDS)
         if (!finished) {
             process.destroy()
-            return ShellResult(false, "Command timed out")
+            ShellResult(false, "Command timed out")
+        } else {
+            val out = BufferedReader(InputStreamReader(process.inputStream)).readText().trim()
+            val err = BufferedReader(InputStreamReader(process.errorStream)).readText().trim()
+            val ok = process.exitValue() == 0
+            ShellResult(ok, (if (ok) out else err).ifBlank { if (ok) "ok" else "exit \${process.exitValue()}" })
         }
-        val out = BufferedReader(InputStreamReader(process.inputStream)).readText().trim()
-        val err = BufferedReader(InputStreamReader(process.errorStream)).readText().trim()
-        val ok = process.exitValue() == 0
-        ShellResult(ok, (if (ok) out else err).ifBlank { if (ok) "ok" else "exit \${process.exitValue()}" })
     } catch (e: Throwable) {
         ShellResult(false, e.message ?: "Shizuku execution failed")
     }
@@ -2148,8 +2149,8 @@ const ACTIVITY_HOME_XML = `<?xml version="1.0" encoding="utf-8"?>
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:fontFamily="sans-serif-light"
-            android:format12Hr="h:mm"
-            android:format24Hr="HH:mm"
+            android:format12Hour="h:mm"
+            android:format24Hour="HH:mm"
             android:shadowColor="#B3000000"
             android:shadowDy="2"
             android:shadowRadius="8"
@@ -3336,8 +3337,13 @@ object QuickSearchEngine {
             if (left != null) {
                 while (peek() in listOf('+', '-')) {
                     val op = input[pos++]
-                    val right = parseTerm() ?: run { left = null; break }
-                    left = if (op == '+') left!! + right else left!! - right
+                    val right = parseTerm()
+                    if (right == null) {
+                        left = null
+                        break
+                    }
+                    val leftValue = left ?: break
+                    left = if (op == '+') leftValue + right else leftValue - right
                 }
             }
             left

@@ -208,6 +208,11 @@ test('generated Android project fixes all uploaded typos and includes Shizuku & 
   assert.ok(byPath.has('app/build.gradle.kts'));
   assert.ok(byPath.has('app/src/main/AndroidManifest.xml'));
   assert.ok(byPath.has('docs/ARCHITECTURE.md'));
+  const homeLayout = byPath.get('app/src/main/res/layout/activity_home.xml') ?? '';
+  assert.ok(homeLayout.includes('android:format12Hour="h:mm"'));
+  assert.ok(homeLayout.includes('android:format24Hour="HH:mm"'));
+  assert.ok(!homeLayout.includes('android:format12Hr='));
+  assert.ok(!homeLayout.includes('android:format24Hr='));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/shizuku/ShizukuBridge.kt'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/shizuku/ShizukuCommands.kt'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/shizuku/ShizukuStatusMonitor.kt'));
@@ -240,6 +245,10 @@ test('generated Android project fixes all uploaded typos and includes Shizuku & 
   assert.ok(byPath.has('app/src/test/java/dev/keel/launcher/core/healer/BackupManagerTest.kt'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/update/UpdateChecker.kt'));
   assert.ok(byPath.has('app/src/test/java/dev/keel/launcher/core/update/UpdateCheckerTest.kt'));
+  const quickSearch = byPath.get('app/src/main/java/dev/keel/launcher/core/search/QuickSearchEngine.kt') ?? '';
+  assert.ok(!quickSearch.includes('?: run { left = null; break }'));
+  const shizukuBridge = byPath.get('app/src/main/java/dev/keel/launcher/core/shizuku/ShizukuBridge.kt') ?? '';
+  assert.ok(!shizukuBridge.includes('if (!finished) {\n            process.destroy()\n            return ShellResult'));
   assert.ok(buildYml.includes('softprops/action-gh-release@v2'));
   assert.ok(buildYml.includes('contents: write'));
   assert.ok(buildYml.includes('${{ github.run_number }}'));

@@ -2,12 +2,10 @@
 
 A small, stable, self-healing Android launcher built to handle restricted OEM phones (Xiaomi HyperOS first) with optional Shizuku-powered repairs and rollbacks.
 
-## Get the APK (no Android Studio needed)
-1. Connect or push this folder to your single GitHub repo (e.g. `username/keel-launcher`).
-2. On every push to `main`, GitHub Actions tests the code, builds the APK, and updates the single **Latest** release (`https://github.com/<owner>/<repo>/releases/latest`).
-3. Download `KeelLauncher-debug.apk` and install it over your existing Keel app (allow "Install unknown apps").
-4. In **Keel > Settings > Updates (GitHub Repo)**, enter `owner/repo` once (pre-filled if configured before export) and tap **Check for updates** anytime.
-5. Open **Keel**, tap **Set Keel as home app**, and walk through **Health & help**. Optional: start **Shizuku** (Wireless Debugging or ADB) and tap **Grant Shizuku** for one-tap fixes with rollback support.
+## Install Keel on Android
+- Download [`KeelLauncher-debug.apk`](https://github.com/muslimtalpur786-netizen/Keel-Launcher-/releases/latest) from the latest successful `main` build. Pull-request builds are available as the `keel-debug-apk` artifact on their Actions run.
+- Install the APK (allow **Install unknown apps**), open **Keel**, then choose it as your default home app.
+- GitHub Actions builds and tests each update; successful pushes to `main` publish the APK to the linked Latest release.
 
 ## What Shizuku unlocks (no root)
 - Assign default HOME role (`cmd role add-role-holder`)
@@ -17,10 +15,10 @@ A small, stable, self-healing Android launcher built to handle restricted OEM ph
 - Lift Android 12–15 phantom process killer cap
 - Allow background activity/overlay & Xiaomi custom AppOps (10008/10021)
 - Expand notification shade on swipe-down & lock screen via keyevent 223 (keeps biometrics)
-- Apply HyperOS/MIUI navigation workaround (immersive nav bar + gesture pill hide)
+- Restore three-button navigation when HyperOS restricts gesture navigation; Keel never hides the system navigation bar.
 
 ## Honest OEM note
-No non-root app can rewrite proprietary `com.miui.home` SystemUI recents animations on HyperOS 2/3. Shizuku hides the bulky nav bar and enables edge-gesture helpers cleanly; if Xiaomi resets autostart after a reboot, re-open **Health & help** to re-apply or copy the debug report.
+No non-root app can rewrite proprietary `com.miui.home` SystemUI recents animations on HyperOS 2/3. HyperOS controls gesture navigation behavior, so Keel keeps the system navigation bar visible and reports OEM restrictions honestly. If Xiaomi resets autostart after a reboot, re-open **Health & help** to re-apply supported fixes or copy the debug report.
 
 ## Build locally
 ```sh
