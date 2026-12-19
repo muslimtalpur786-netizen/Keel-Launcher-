@@ -34,8 +34,8 @@ data class KeelConfig(
     // Dock
     val dockEnabled: Boolean = true,
     val dockCols: Int = 5,
-    val dockHeightDp: Int = 74,
-    val dockRadiusDp: Int = 26,
+    val dockHeightDp: Int = 76,
+    val dockRadiusDp: Int = 28,
     val dockPaddingDp: Int = 8,
     val dockIconSizeDp: Int = 46,
     val dockStyle: String = "FROSTED",

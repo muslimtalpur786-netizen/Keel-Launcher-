@@ -150,9 +150,13 @@ object FolderDialog {
         root.addView(actions)
 
         if (!config.reducedMotion) {
-            root.scaleX = 0.88f; root.scaleY = 0.88f; root.alpha = 0f
-            root.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(config.animDurationMs.coerceIn(80, 280).toLong()).start()
+            root.scaleX = 0.86f; root.scaleY = 0.86f; root.alpha = 0f
+            root.animate().scaleX(1f).scaleY(1f).alpha(1f)
+                .setDuration(config.animDurationMs.coerceIn(180, 320).toLong())
+                .setInterpolator(dev.keel.launcher.core.anim.SpringPhysics.BOUNCY)
+                .start()
         }
+        dev.keel.launcher.core.anim.SpringPhysics.hapticClick(root, config.hapticEnabled)
         dialog.show()
     }
 }

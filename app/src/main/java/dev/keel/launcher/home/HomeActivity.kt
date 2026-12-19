@@ -50,6 +50,7 @@ class HomeActivity : Activity() {
     private lateinit var widgetHost: AppWidgetHost
     private lateinit var widgetManager: AppWidgetManager
     private lateinit var root: View
+    private lateinit var homeContent: View
     private lateinit var homePager: RecyclerView
     private lateinit var pageDots: LinearLayout
     private lateinit var editBar: View
@@ -84,10 +85,11 @@ class HomeActivity : Activity() {
 
         guard = (application as KeelApp).crashGuard; store = ConfigStore(this); repo = AppRepository(this)
         widgetManager = AppWidgetManager.getInstance(this); widgetHost = AppWidgetHost(this, WIDGET_HOST_ID)
-        root = findViewById(R.id.root); homePager = findViewById(R.id.homePager); pageDots = findViewById(R.id.pageDots)
-        editBar = findViewById(R.id.editBar); glance = findViewById(R.id.atAGlance); clock = findViewById(R.id.clock)
-        dock = findViewById(R.id.dock); qsbAbove = findViewById(R.id.qsbAbove); qsbBelow = findViewById(R.id.qsbBelow)
-        safeBanner = findViewById(R.id.safeBanner); devOverlay = findViewById(R.id.devOverlay)
+        root = findViewById(R.id.root); homeContent = findViewById(R.id.homeContent); homePager = findViewById(R.id.homePager)
+        pageDots = findViewById(R.id.pageDots); editBar = findViewById(R.id.editBar); glance = findViewById(R.id.atAGlance)
+        clock = findViewById(R.id.clock); dock = findViewById(R.id.dock); qsbAbove = findViewById(R.id.qsbAbove)
+        qsbBelow = findViewById(R.id.qsbBelow); safeBanner = findViewById(R.id.safeBanner); devOverlay = findViewById(R.id.devOverlay)
+        ThemeEngine.clearBlur(homeContent); ThemeEngine.clearBlur(homePager); ThemeEngine.clearBlur(dock)
 
         setupInsets()
         val openCustomize: (AppEntry, Int) -> Unit = { app, pg ->
@@ -109,8 +111,9 @@ class HomeActivity : Activity() {
 
         val drawerAdapter = AppAdapter(onClick = ::launch, onLongClick = { _, app -> openCustomize(app, currentPage) })
         drawerCtrl = HomeDrawerController(
-            this, findViewById(R.id.drawer), findViewById(R.id.search), findViewById(R.id.clearSearch),
-            findViewById(R.id.btnSort), findViewById(R.id.btnHidden), findViewById(R.id.categoryScroll),
+            this, findViewById(R.id.drawer), findViewById(R.id.drawerBackdrop),
+            findViewById(R.id.drawerSearchPill), findViewById(R.id.search), findViewById(R.id.clearSearch),
+            findViewById(R.id.btnDrawerOverflow), findViewById(R.id.categoryScroll),
             findViewById(R.id.categoryChips), findViewById(R.id.historyRow), findViewById(R.id.calcResult),
             findViewById(R.id.webSearchCard), findViewById(R.id.appGrid), drawerAdapter, ::launch, ::saveConfig,
         ).also { it.bind() }
@@ -139,11 +142,11 @@ class HomeActivity : Activity() {
     }
 
     private fun setupInsets() {
-        val homeContent = findViewById<View>(R.id.homeContent); val drawerContent = findViewById<View>(R.id.drawerContent)
-        val padH = dpInt(12)
+        val drawerContent = findViewById<View>(R.id.drawerContent)
+        val padH = dpInt(14)
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()); val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            homeContent.setPadding(padH + bars.left, bars.top + dpInt(6), padH + bars.right, bars.bottom + dpInt(10))
+            homeContent.setPadding(padH + bars.left, bars.top + dpInt(8), padH + bars.right, bars.bottom + dpInt(12))
             drawerContent.setPadding(padH + bars.left, bars.top + dpInt(8), padH + bars.right, maxOf(bars.bottom, ime.bottom) + dpInt(14))
             safeBanner.setPadding(dpInt(12), bars.top + dpInt(8), dpInt(12), dpInt(10))
             insets
@@ -229,13 +232,14 @@ class HomeActivity : Activity() {
     }
 
     private fun applyVisualConfig() {
-        glance.visibility = if (config.showAtAGlance) View.VISIBLE else View.GONE
-        clock.visibility = if (config.showClock) View.VISIBLE else View.GONE
+        glance.visibility = if (config.showAtAGlance) View.VISIBLE else View.GONE; clock.visibility = if (config.showClock) View.VISIBLE else View.GONE
         qsbAbove.visibility = if (config.searchPlacement == "ABOVE_DOCK") View.VISIBLE else View.GONE
         qsbBelow.visibility = if (config.searchPlacement == "BELOW_DOCK") View.VISIBLE else View.GONE
+        HomeDockRenderer.styleSearchBar(this, qsbAbove, config); HomeDockRenderer.styleSearchBar(this, qsbBelow, config); HomeDockRenderer.styleSearchBar(this, editBar, config)
         devOverlay.visibility = if (config.devOverlay) View.VISIBLE else View.GONE
         if (config.devOverlay) devOverlay.text = "${config.themeMode} · ${allApps.size} apps · ${config.effectivePages().size} pages · ${config.widgets.size} widgets"
-        ThemeEngine.applyBlurIfSupported(homePager, if (drawerCtrl.isOpen) config.blurAmount else 0, config.reducedMotion)
+        ThemeEngine.clearBlur(homeContent); ThemeEngine.clearBlur(homePager); ThemeEngine.clearBlur(dock)
+        ThemeEngine.applyWallpaperBlur(window, if (drawerCtrl.isOpen) config.blurAmount else 0, config.reducedMotion)
         drawerCtrl.updateState(config, allApps)
     }
 

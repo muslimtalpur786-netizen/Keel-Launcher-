@@ -296,9 +296,30 @@ test('generated Android project fixes all uploaded typos and includes Shizuku & 
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/settings/SettingsDialogs.kt'));
   assert.ok(byPath.has('app/src/test/java/dev/keel/launcher/core/apps/AppCategoriesTest.kt'));
   assert.ok(byPath.has('app/src/test/java/dev/keel/launcher/core/search/SearchProvidersTest.kt'));
+  assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/anim/SpringPhysics.kt'));
+  assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/settings/SettingsFormat.kt'));
+  assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/settings/M3SwitchView.kt'));
+  assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/home/HomeDragHelper.kt'));
+  assert.ok(byPath.has('app/src/test/java/dev/keel/launcher/core/anim/SpringPhysicsTest.kt'));
+  assert.ok(byPath.has('app/src/test/java/dev/keel/launcher/core/settings/SettingsFormatTest.kt'));
+  assert.ok((byPath.get('app/build.gradle.kts') ?? '').includes('compileSdk = 36'));
+  assert.ok((byPath.get('app/build.gradle.kts') ?? '').includes('targetSdk = 36'));
   assert.ok((byPath.get('app/build.gradle.kts') ?? '').includes('versionName = "3.0.0-keel"'));
-  assert.ok((byPath.get('app/build.gradle.kts') ?? '').includes('versionCode = 4'));
+  assert.ok((byPath.get('app/build.gradle.kts') ?? '').includes('versionCode = 5'));
+  assert.ok((byPath.get('build.gradle.kts') ?? '').includes('version "8.13.0"'));
+  assert.ok(buildYml.includes('gradle-version: "8.13"'));
   assert.ok(buildYml.includes('3.0.0-keel'));
+
+  const homeKt = byPath.get('app/src/main/java/dev/keel/launcher/home/HomeActivity.kt') ?? '';
+  assert.ok(homeKt.includes('ThemeEngine.clearBlur(homePager)'));
+  assert.ok(homeKt.includes('ThemeEngine.applyWallpaperBlur'));
+  assert.ok(!homeKt.includes('applyBlurIfSupported(homePager'));
+
+  const homeXml = byPath.get('app/src/main/res/layout/activity_home.xml') ?? '';
+  assert.ok(homeXml.includes('drawerBackdrop'));
+  assert.ok(homeXml.includes('btnDrawerOverflow'));
+  assert.ok(!homeXml.includes('btnSort'));
+  assert.ok(!homeXml.includes('btnDrawerSettings'));
 
   for (const file of files) {
     if (file.language === 'kotlin') {

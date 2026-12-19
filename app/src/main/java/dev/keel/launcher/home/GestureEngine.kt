@@ -2,7 +2,6 @@ package dev.keel.launcher.home
 
 import android.app.Activity
 import android.content.Intent
-import android.view.HapticFeedbackConstants
 import android.view.View
 import dev.keel.launcher.core.healer.GestureAction
 import dev.keel.launcher.core.healer.KeelConfig
@@ -25,7 +24,7 @@ object GestureEngine {
     ) {
         val action = GestureAction.entries.firstOrNull { it.name == actionName } ?: GestureAction.NONE
         if (action == GestureAction.NONE) return
-        if (config.hapticEnabled) root.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        dev.keel.launcher.core.anim.SpringPhysics.hapticConfirm(root, config.hapticEnabled)
         when (action) {
             GestureAction.APP_DRAWER -> onOpenDrawer(false)
             GestureAction.SEARCH -> onOpenDrawer(true)

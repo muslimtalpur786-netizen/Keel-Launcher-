@@ -39,7 +39,7 @@ object BackupManager {
             val parsed = KeelConfig.fromJson(cfgJson)
                 ?: return RestoreResult(false, null, "Invalid Keel layout data — existing layout kept safe.")
             val pageCount = parsed.effectivePages().size
-            val summary = "Theme: ${parsed.themeMode} · Grid: ${parsed.gridCols}x${parsed.gridRows} · " +
+            val summary = "Theme: ${dev.keel.launcher.core.settings.SettingsFormat.title(parsed.themeMode)} · Grid: ${parsed.gridCols}×${parsed.gridRows} · " +
                 "$pageCount pages · ${parsed.folders.size} folders · ${parsed.dock.size} dock · " +
                 "${parsed.customLabels.size} renamed · ${parsed.hiddenPkgs.size} hidden"
             RestoreResult(true, parsed, "Backup validated (${parsed.dock.size} dock, ${parsed.hiddenPkgs.size} hidden).", summary)

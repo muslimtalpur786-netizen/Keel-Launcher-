@@ -44,9 +44,12 @@ object SettingsDialogs {
         }
     }
 
+    fun accentLabel(hex: String): String =
+        ThemeEngine.ACCENT_PRESETS.firstOrNull { it.first.equals(hex, true) }?.second ?: hex
+
     fun pickAccent(activity: Activity, current: String, onPick: (String) -> Unit) {
-        val items = ThemeEngine.ACCENT_PRESETS.map { "${it.second} (${it.first})" }.toTypedArray()
-        pickOne(activity, "Accent color (current $current)", items) { i ->
+        val items = ThemeEngine.ACCENT_PRESETS.map { it.second }.toTypedArray()
+        pickOne(activity, "Accent color (${accentLabel(current)})", items) { i ->
             onPick(ThemeEngine.ACCENT_PRESETS[i].first)
         }
     }

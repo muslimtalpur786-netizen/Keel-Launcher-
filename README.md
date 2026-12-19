@@ -2,12 +2,13 @@
 
 A full-featured, stable, self-healing Android launcher built to handle restricted OEM phones (Xiaomi HyperOS first) with optional Shizuku-powered repairs and rollbacks.
 
-## What's included in `v3.0.0-keel`
-- **Multi-page Home Screen**: horizontal `ViewPager`, edit-mode toolbar, custom grid dimensions, margins, spacing, infinite scroll, default page, workspace lock, presets (`Pixel Clean`, `Minimal AMOLED`, `Power Grid 5×6`, `Liquid Glass`, `High Contrast`).
-- **Native Widgets & Folders**: real Android `AppWidgetHost` picker/resize/move/remove + 2×2 preview folders with custom colors, styles, grid columns, rename, and delete.
-- **Icon Engine & Per-App Customization**: third-party icon packs (`appfilter.xml`), custom image imports, adaptive icon shapes (Circle/Squircle/Rounded/Square/Teardrop), monochrome/themed filters, per-app rename, icon size, hide individual label, category override, favorite, and hide.
-- **Dock & Advanced Drawer**: dock height/width/columns/radius/styles (`Glass`, `AMOLED`, `Frosted`, `Transparent`), automatic + manual app categories, `A–Z` / `Recently Installed` / `Recently Used` sorting, opacity/blur/animations, search history, instant calculator, and HTTPS web search providers.
-- **7 Themes, Gestures, Badges & v3 Backup**: Material You (API 31+), Liquid Glass, AMOLED, Frosted, Monochrome, Pixel, Adaptive; 7 configurable gestures with haptics; customizable badge colors/size/position; 16-section searchable Settings; SAF file Backup/Restore with preview.
+## What's included in `v3.0.0-keel` (Android 16 / API 36)
+- **Crisp Wallpaper-Only Blur**: uses Android 12+ `window.setBackgroundBlurRadius` behind the drawer and modals so home screen icons and widgets stay sharp at all times.
+- **Material 3 Expressive Settings**: grouped rounded category cards, inset hairline dividers, tinted vector icons, animated spring switches, and human-readable Title Case values (`Top right`, `Below dock`, `App drawer`, `Squircle`, `Material You`).
+- **Unified Home, Dock & At a Glance**: matching `28dp` frosted glass dock and search bars with subtle 1dp light borders and soft elevation, plus clean date typography and a Shizuku status chip.
+- **Drag-and-Drop Grid & Single-Row Drawer**: move icons across pages, drop one icon onto another to create folders, drop onto folders to add apps, resize/remove native widgets, and browse apps with one scrollable tab bar plus an overflow menu inside the search bar.
+- **Spring Physics & Haptics**: analytical damped spring animations across drawer, folders, and icon taps with subtle haptic feedback.
+- **Full Core Stack**: icon packs (`appfilter.xml`), custom image imports, 7 themes, monochrome/themed icons, HTTPS web search providers, 7 configurable gestures, Shizuku repairs with rollbacks, and validated v3 SAF backups with restore preview.
 
 ## Get the APK (no Android Studio needed)
 1. Connect or push this folder to your single GitHub repo (e.g. `username/keel-launcher`).

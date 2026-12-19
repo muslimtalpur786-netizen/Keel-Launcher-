@@ -18,7 +18,7 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.9"
+          gradle-version: "8.13"
       - name: Test and build debug APK
         run: gradle --no-daemon testDebugUnitTest assembleDebug
       - name: Copy APK with clear release filename
@@ -32,7 +32,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: "Keel Launcher 3.0.0-keel (build ${{ github.run_number }})"
-          body: "Direct APK build from commit ${{ github.sha }}. Download KeelLauncher-debug.apk and install over your existing Keel Launcher."
+          name: "Keel Launcher 3.0.0-keel (API 36 · build ${{ github.run_number }})"
+          body: "Android 16 (API 36) flagship polish build from commit ${{ github.sha }}. Fixes icon blur (wallpaper-only blur), M3 Expressive grouped Settings with Title Case labels, unified 28dp frosted glass dock/search bar, single drawer tab bar + overflow menu, drag-and-drop folders, and spring physics. Download KeelLauncher-debug.apk and install over your existing Keel Launcher."
           make_latest: "true"
           files: KeelLauncher-debug.apk

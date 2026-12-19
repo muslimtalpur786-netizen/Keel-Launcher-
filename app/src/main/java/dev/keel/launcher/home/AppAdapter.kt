@@ -118,14 +118,11 @@ class AppAdapter(
 
         holder.itemView.contentDescription = holder.label.text
         holder.itemView.setOnClickListener {
-            if (!cfg.reducedMotion) {
-                holder.icon.animate().scaleX(0.90f).scaleY(0.90f).setDuration(60).withEndAction {
-                    holder.icon.animate().scaleX(1f).scaleY(1f).setDuration(90).start()
-                    onClick(app)
-                }.start()
-            } else onClick(app)
+            dev.keel.launcher.core.anim.SpringPhysics.hapticClick(it, cfg.hapticEnabled)
+            dev.keel.launcher.core.anim.SpringPhysics.tapPop(holder.icon, cfg.reducedMotion) { onClick(app) }
         }
         holder.itemView.setOnLongClickListener {
+            dev.keel.launcher.core.anim.SpringPhysics.hapticLong(it, cfg.hapticEnabled)
             onLongClick(it, app)
             true
         }

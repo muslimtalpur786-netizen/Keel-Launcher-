@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.text.Editable
@@ -14,26 +15,30 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import dev.keel.launcher.R
+import dev.keel.launcher.core.anim.SpringPhysics
 import dev.keel.launcher.core.apps.AppCategories
 import dev.keel.launcher.core.healer.KeelConfig
 import dev.keel.launcher.core.search.QuickSearchEngine
 import dev.keel.launcher.core.search.SearchProviders
+import dev.keel.launcher.core.settings.SettingsFormat
 import dev.keel.launcher.core.theme.ThemeEngine
 import dev.keel.launcher.settings.KeelSettingsActivity
 
-/** Advanced app drawer: categories, recent/install/used sorting, favorites, math, history, web search, blur & custom animations. */
+/** Single-row tabbed drawer with overflow menu in the frosted search pill, spring animations & wallpaper-only blur. */
 class HomeDrawerController(
     private val activity: Activity,
     private val drawer: View,
+    private val backdrop: View,
+    private val searchPill: View,
     private val search: EditText,
     private val clearSearch: ImageButton,
-    private val sortToggle: TextView,
-    private val hiddenBtn: TextView,
+    private val overflowBtn: ImageButton,
     private val categoryScroll: View,
     private val categoryChips: LinearLayout,
     private val historyRow: LinearLayout,
@@ -54,18 +59,11 @@ class HomeDrawerController(
     fun bind() {
         grid.layoutManager = GridLayoutManager(activity, 4)
         grid.adapter = adapter
-        drawer.findViewById<View>(R.id.btnDrawerSettings).setOnClickListener {
-            activity.startActivity(Intent(activity, KeelSettingsActivity::class.java))
+        clearSearch.setOnClickListener {
+            SpringPhysics.hapticClick(it, config.hapticEnabled)
+            search.setText("")
         }
-        clearSearch.setOnClickListener { search.setText("") }
-        sortToggle.setOnClickListener {
-            val modes = arrayOf("A-Z (Alphabetical)", "Recently Installed", "Recently Used")
-            val vals = arrayOf("ALPHA", "RECENT_INSTALL", "RECENT_USED")
-            AlertDialog.Builder(activity).setTitle("Sort apps").setItems(modes) { _, i ->
-                onSaveConfig(config.copy(drawerSort = vals[i]))
-            }.show()
-        }
-        hiddenBtn.setOnClickListener { showHiddenAppsDialog() }
+        overflowBtn.setOnClickListener { showOverflowMenu(it) }
         webSearchCard.setOnClickListener {
             val q = search.text.toString().trim()
             if (q.isNotEmpty()) launchWebSearch(q)
@@ -78,14 +76,35 @@ class HomeDrawerController(
         search.setOnEditorActionListener { _, _, _ ->
             val q = search.text.toString().trim()
             val first = shown.firstOrNull()
-            if (first != null) {
-                recordSearchHistory(q)
-                onLaunch(first)
-            } else if (q.isNotEmpty()) {
-                launchWebSearch(q)
+            if (first != null) { recordSearchHistory(q); onLaunch(first) }
+            else if (q.isNotEmpty()) launchWebSearch(q)
+            true
+        }
+    }
+
+    private fun showOverflowMenu(anchor: View) {
+        SpringPhysics.hapticClick(anchor, config.hapticEnabled)
+        val menu = PopupMenu(activity, anchor)
+        val sortLabel = SettingsFormat.title(config.drawerSort)
+        val hiddenLabel = if (config.hiddenPkgs.isEmpty()) "Hidden apps" else "Hidden apps (${config.hiddenPkgs.size})"
+        menu.menu.add(0, 1, 0, "Sort: $sortLabel")
+        menu.menu.add(0, 2, 1, hiddenLabel)
+        menu.menu.add(0, 3, 2, "Keel settings")
+        menu.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                1 -> {
+                    val vals = arrayOf("ALPHA", "RECENT_INSTALL", "RECENT_USED")
+                    val labels = vals.map(SettingsFormat::title).toTypedArray()
+                    AlertDialog.Builder(activity).setTitle("Sort apps").setItems(labels) { _, i ->
+                        onSaveConfig(config.copy(drawerSort = vals[i]))
+                    }.show()
+                }
+                2 -> showHiddenAppsDialog()
+                3 -> activity.startActivity(Intent(activity, KeelSettingsActivity::class.java))
             }
             true
         }
+        menu.show()
     }
 
     fun updateState(nextConfig: KeelConfig, apps: List<AppEntry> = allApps) {
@@ -95,29 +114,37 @@ class HomeDrawerController(
         (grid.layoutManager as? GridLayoutManager)?.spanCount = config.drawerCols.coerceIn(4, 6)
         grid.isVerticalScrollBarEnabled = config.drawerScrollBar
         adapter.applyConfig(config, palette.accent, palette.text)
-        drawer.setBackgroundColor(palette.bg)
-        sortToggle.text = when (config.drawerSort) {
-            "RECENT_INSTALL" -> "Installed"
-            "RECENT_USED" -> "Used"
-            else -> "A-Z"
-        }
-        hiddenBtn.text = if (config.hiddenPkgs.isEmpty()) "Hidden" else "Hidden (${config.hiddenPkgs.size})"
+        backdrop.setBackgroundColor(palette.bg)
+        drawer.setBackgroundColor(Color.TRANSPARENT)
+        HomeDockRenderer.styleSearchBar(activity, searchPill, config)
         categoryScroll.visibility = if (config.showDrawerCategories) View.VISIBLE else View.GONE
         renderCategoryChips(palette.accent, palette.card, palette.text, palette.onAccent)
         applyFilter()
     }
 
     fun open(focusSearch: Boolean = false) {
-        val dur = if (config.reducedMotion) 0L else config.animDurationMs.coerceIn(80, 400).toLong()
+        val dur = if (config.reducedMotion) 0L else config.animDurationMs.coerceIn(140, 360).toLong() + 100L
         drawer.animate().cancel()
+        backdrop.animate().cancel()
         grid.scrollToPosition(0)
+        backdrop.visibility = View.VISIBLE
         drawer.visibility = View.VISIBLE
+        ThemeEngine.applyWallpaperBlur(activity.window, config.blurAmount, config.reducedMotion)
+
+        backdrop.alpha = if (config.reducedMotion) 1f else 0f
+        backdrop.animate().alpha(1f).setDuration(dur / 2).start()
+
         when (config.drawerAnim) {
             "FADE" -> { drawer.alpha = 0f; drawer.translationY = 0f; drawer.scaleX = 1f; drawer.scaleY = 1f }
-            "SCALE" -> { drawer.alpha = 0f; drawer.translationY = 0f; drawer.scaleX = 0.94f; drawer.scaleY = 0.94f }
-            else -> { drawer.alpha = 0f; drawer.translationY = 44f * activity.resources.displayMetrics.density; drawer.scaleX = 1f; drawer.scaleY = 1f }
+            "SCALE" -> { drawer.alpha = 0f; drawer.translationY = 0f; drawer.scaleX = 0.93f; drawer.scaleY = 0.93f }
+            else -> { drawer.alpha = 0f; drawer.translationY = 56f * activity.resources.displayMetrics.density; drawer.scaleX = 1f; drawer.scaleY = 1f }
         }
-        drawer.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(dur).start()
+        drawer.animate()
+            .alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
+            .setDuration(dur)
+            .setInterpolator(SpringPhysics.SNAPPY)
+            .start()
+
         if (focusSearch) {
             search.requestFocus()
             activity.getSystemService(InputMethodManager::class.java)?.showSoftInput(search, 0)
@@ -128,9 +155,17 @@ class HomeDrawerController(
         if (!isOpen) return
         activity.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(search.windowToken, 0)
         search.setText("")
-        val dur = if (config.reducedMotion) 0L else (config.animDurationMs * 0.7f).toLong().coerceIn(60, 260)
+        val dur = if (config.reducedMotion) 0L else 200L
         drawer.animate().cancel()
-        drawer.animate().alpha(0f).translationY(36f * activity.resources.displayMetrics.density).setDuration(dur)
+        backdrop.animate().cancel()
+        ThemeEngine.applyWallpaperBlur(activity.window, 0, config.reducedMotion)
+
+        backdrop.animate().alpha(0f).setDuration(dur).withEndAction { backdrop.visibility = View.GONE }.start()
+        drawer.animate()
+            .alpha(0f)
+            .translationY(40f * activity.resources.displayMetrics.density)
+            .setDuration(dur)
+            .setInterpolator(SpringPhysics.DISMISS)
             .withEndAction { drawer.visibility = View.GONE }
             .start()
     }
@@ -156,18 +191,24 @@ class HomeDrawerController(
             val active = selectedCategory == tab
             val tv = TextView(activity).apply {
                 this.text = tab
-                textSize = 12f
-                setTextColor(if (active) onAccent else text)
+                textSize = 12.5f
+                typeface = Typeface.create(if (active) "sans-serif-medium" else "sans-serif", Typeface.NORMAL)
+                setTextColor(if (active) onAccent else ThemeEngine.withAlpha(text, 0xD9))
                 gravity = Gravity.CENTER
-                setPadding((14 * d).toInt(), (7 * d).toInt(), (14 * d).toInt(), (7 * d).toInt())
+                setPadding((15 * d).toInt(), (8 * d).toInt(), (15 * d).toInt(), (8 * d).toInt())
                 background = GradientDrawable().apply {
-                    cornerRadius = 16 * d
-                    setColor(if (active) accent else card)
-                    if (!active) setStroke((1 * d).toInt().coerceAtLeast(1), 0x33FFFFFF)
+                    cornerRadius = 18 * d
+                    setColor(if (active) accent else ThemeEngine.withAlpha(card, 0x8F))
+                    if (!active) setStroke(1, ThemeEngine.withAlpha(Color.WHITE, 0x1F))
                 }
-                setOnClickListener { selectedCategory = tab; renderCategoryChips(accent, card, text, onAccent); applyFilter() }
+                setOnClickListener {
+                    SpringPhysics.hapticClick(this, config.hapticEnabled)
+                    selectedCategory = tab
+                    renderCategoryChips(accent, card, text, onAccent)
+                    applyFilter()
+                }
             }
-            categoryChips.addView(tv, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (6 * d).toInt() })
+            categoryChips.addView(tv, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (7 * d).toInt() })
         }
     }
 
@@ -183,9 +224,7 @@ class HomeDrawerController(
         if (config.searchSuggestions && raw.isNotEmpty() && calc == null) {
             webSearchCard.visibility = View.VISIBLE
             webSearchCard.text = "Search ${SearchProviders.label(config.searchProvider)} for \"$raw\""
-        } else {
-            webSearchCard.visibility = View.GONE
-        }
+        } else webSearchCard.visibility = View.GONE
 
         renderHistory(raw.isEmpty() && config.searchSuggestions && config.searchHistory.isNotEmpty())
 
@@ -215,10 +254,8 @@ class HomeDrawerController(
         val d = activity.resources.displayMetrics.density
         config.searchHistory.take(4).forEach { term ->
             val chip = TextView(activity).apply {
-                text = term
-                textSize = 11f
-                setTextColor(Color.LTGRAY)
-                setPadding((10 * d).toInt(), (4 * d).toInt(), (10 * d).toInt(), (4 * d).toInt())
+                text = term; textSize = 11.5f; setTextColor(Color.LTGRAY)
+                setPadding((11 * d).toInt(), (5 * d).toInt(), (11 * d).toInt(), (5 * d).toInt())
                 setBackgroundResource(R.drawable.bg_chip)
                 setOnClickListener { search.setText(term); search.setSelection(term.length) }
             }

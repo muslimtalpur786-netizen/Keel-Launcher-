@@ -2,13 +2,17 @@ package dev.keel.launcher.settings
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.Gravity
 import android.view.View
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.view.ViewCompat
@@ -19,14 +23,18 @@ import dev.keel.launcher.core.compat.DeviceProfile
 import dev.keel.launcher.core.healer.BackupManager
 import dev.keel.launcher.core.healer.ConfigStore
 import dev.keel.launcher.core.healer.KeelConfig
+import dev.keel.launcher.core.theme.KeelPalette
 import dev.keel.launcher.core.theme.ThemeEngine
 
-/** Complete, persistent, searchable 16-section Keel launcher settings application. */
+/** Material 3 Expressive grouped Settings dashboard with rounded category cards, hairline dividers & vector icons. */
 class KeelSettingsActivity : Activity(), SettingsRenderer {
     private lateinit var store: ConfigStore
     private lateinit var config: KeelConfig
     private lateinit var list: LinearLayout
     private lateinit var search: EditText
+    private var currentPalette: KeelPalette? = null
+    private var currentGroup: LinearLayout? = null
+    private var pendingSectionTitle: String? = null
     private val profile by lazy { DeviceProfile.detect() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -38,11 +46,13 @@ class KeelSettingsActivity : Activity(), SettingsRenderer {
         list = findViewById(R.id.settingsList)
         search = findViewById(R.id.settingsSearch)
 
+        findViewById<View>(R.id.btnSettingsBack).setOnClickListener { finish() }
+
         val content = findViewById<View>(R.id.settingsContent)
-        val pad = (18 * resources.displayMetrics.density).toInt()
+        val padH = dp(16)
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.settingsRoot)) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            content.setPadding(pad + bars.left, pad + bars.top, pad + bars.right, pad * 2 + bars.bottom)
+            content.setPadding(padH + bars.left, bars.top + dp(10), padH + bars.right, bars.bottom + dp(32))
             insets
         }
         search.addTextChangedListener(object : TextWatcher {
@@ -65,17 +75,23 @@ class KeelSettingsActivity : Activity(), SettingsRenderer {
 
     private fun render() {
         val q = search.text.toString().trim().lowercase()
-        val palette = ThemeEngine.resolve(this, config)
-        findViewById<View>(R.id.settingsRoot).setBackgroundColor(palette.surface)
+        val p = ThemeEngine.resolve(this, config)
+        currentPalette = p
+        currentGroup = null
+        pendingSectionTitle = null
+
+        findViewById<View>(R.id.settingsRoot).setBackgroundColor(p.surface)
+        findViewById<TextView>(R.id.settingsHeaderTitle).setTextColor(p.text)
+        findViewById<View>(R.id.settingsSearchPill).background = GradientDrawable().apply {
+            cornerRadius = dp(28).toFloat()
+            setColor(p.card)
+            setStroke(1, ThemeEngine.withAlpha(Color.WHITE, 0x1A))
+        }
+
         list.removeAllViews()
         val show: (String, String) -> Boolean = { t, d -> q.isEmpty() || t.lowercase().contains(q) || d.lowercase().contains(q) }
         SettingsSections.build(
-            a = this,
-            ui = this,
-            c = config,
-            profile = profile,
-            version = installedVersion(),
-            save = ::save,
+            a = this, ui = this, c = config, profile = profile, version = installedVersion(), save = ::save,
             onSaveBackupFile = {
                 val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("application/json").putExtra(Intent.EXTRA_TITLE, "keel-backup-v3.json")
@@ -108,32 +124,135 @@ class KeelSettingsActivity : Activity(), SettingsRenderer {
     }
 
     override fun section(title: String) {
-        val p = ThemeEngine.resolve(this, config)
-        list.addView(TextView(this).apply {
-            text = title; setTextColor(p.accent); textSize = 13f; setPadding(4, 24, 4, 8)
+        pendingSectionTitle = title
+        currentGroup = null
+    }
+
+    private fun ensureGroup(): LinearLayout {
+        currentGroup?.let { return it }
+        val p = currentPalette ?: ThemeEngine.resolve(this, config)
+        pendingSectionTitle?.let { header ->
+            // Subtle accent-tinted typography — refined, never harsh neon green.
+            val softAccent = ThemeEngine.blend(p.textDim, p.accent, 0.52f)
+            list.addView(TextView(this).apply {
+                text = header
+                setTextColor(softAccent)
+                textSize = 13f
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                letterSpacing = 0.02f
+                setPadding(dp(12), dp(22), dp(12), dp(8))
+            })
+            pendingSectionTitle = null
+        }
+        val group = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                cornerRadius = dp(24).toFloat()
+                setColor(p.card)
+                setStroke(1, ThemeEngine.withAlpha(Color.WHITE, 0x14))
+            }
+            clipToOutline = true
+        }
+        list.addView(group, LinearLayout.LayoutParams(-1, -2))
+        currentGroup = group
+        return group
+    }
+
+    private fun addDivider(group: LinearLayout) {
+        if (group.childCount == 0) return
+        val p = currentPalette ?: ThemeEngine.resolve(this, config)
+        group.addView(View(this).apply {
+            setBackgroundColor(ThemeEngine.withAlpha(Color.WHITE, 0x14))
+        }, LinearLayout.LayoutParams(-1, 1).apply {
+            marginStart = dp(60)
+            marginEnd = dp(16)
         })
     }
 
-    override fun toggle(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-        val p = ThemeEngine.resolve(this, config)
-        val sw = Switch(this).apply {
-            text = title; isChecked = checked; setTextColor(p.text)
-            setBackgroundResource(R.drawable.bg_card); setPadding(36, 26, 36, 26)
-            setOnCheckedChangeListener { _, v -> onChange(v) }
+    private fun iconBadge(iconRes: Int, p: KeelPalette): View {
+        val softFill = ThemeEngine.withAlpha(ThemeEngine.blend(p.surface, p.accent, 0.16f), 0xCC)
+        val iconColor = ThemeEngine.blend(p.text, p.accent, 0.55f)
+        return LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(softFill)
+            }
+            addView(ImageView(context).apply {
+                setImageResource(iconRes)
+                setColorFilter(iconColor)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }, LinearLayout.LayoutParams(dp(18), dp(18)))
         }
-        list.addView(sw, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
     }
 
-    override fun action(title: String, subtitle: String, onClick: () -> Unit) {
-        val p = ThemeEngine.resolve(this, config)
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setBackgroundResource(R.drawable.bg_card)
-            setPadding(36, 22, 36, 22); isClickable = true; isFocusable = true; setOnClickListener { onClick() }
+    override fun toggle(iconRes: Int, title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+        val p = currentPalette ?: ThemeEngine.resolve(this, config)
+        val group = ensureGroup()
+        addDivider(group)
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            isClickable = true
+            isFocusable = true
         }
-        box.addView(TextView(this).apply { text = title; setTextColor(p.text); textSize = 14f })
-        box.addView(TextView(this).apply { text = subtitle; setTextColor(p.textDim); textSize = 12f; setPadding(0, 5, 0, 0) })
-        list.addView(box, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
+        row.addView(iconBadge(iconRes, p), LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(14) })
+
+        val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        labels.addView(TextView(this).apply { text = title; setTextColor(p.text); textSize = 15f })
+        if (!subtitle.isNullOrBlank()) {
+            labels.addView(TextView(this).apply { text = subtitle; setTextColor(p.textDim); textSize = 12.5f; setPadding(0, dp(2), 0, 0) })
+        }
+        row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(12) })
+
+        val sw = M3SwitchView(
+            context = this,
+            initialChecked = checked,
+            accentColor = p.accent,
+            offTrackColor = ThemeEngine.withAlpha(p.surface, 0xFF),
+            offBorderColor = ThemeEngine.withAlpha(Color.WHITE, 0x55),
+            onThumbColor = p.onAccent,
+            offThumbColor = p.textDim,
+            onToggle = onChange,
+        )
+        row.setOnClickListener { sw.performClick() }
+        row.addView(sw)
+        group.addView(row, LinearLayout.LayoutParams(-1, -2))
     }
 
+    override fun action(iconRes: Int, title: String, subtitle: String, showChevron: Boolean, onClick: () -> Unit) {
+        val p = currentPalette ?: ThemeEngine.resolve(this, config)
+        val group = ensureGroup()
+        addDivider(group)
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(14), dp(14), dp(14))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+        }
+        row.addView(iconBadge(iconRes, p), LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(14) })
+
+        val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        labels.addView(TextView(this).apply { text = title; setTextColor(p.text); textSize = 15f })
+        if (subtitle.isNotBlank()) {
+            labels.addView(TextView(this).apply { text = subtitle; setTextColor(p.textDim); textSize = 12.5f; setPadding(0, dp(2), 0, 0) })
+        }
+        row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+
+        if (showChevron) {
+            row.addView(ImageView(this).apply {
+                setImageResource(R.drawable.ic_chevron_right)
+                setColorFilter(ThemeEngine.withAlpha(p.textDim, 0x99))
+            }, LinearLayout.LayoutParams(dp(20), dp(20)))
+        }
+        group.addView(row, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
     private companion object { const val REQ_EXPORT = 3001; const val REQ_IMPORT = 3002 }
 }
