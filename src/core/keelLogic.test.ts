@@ -208,6 +208,11 @@ test('generated Android project fixes all uploaded typos and includes Shizuku & 
   assert.ok(byPath.has('app/build.gradle.kts'));
   assert.ok(byPath.has('app/src/main/AndroidManifest.xml'));
   assert.ok(byPath.has('docs/ARCHITECTURE.md'));
+  const homeLayout = byPath.get('app/src/main/res/layout/activity_home.xml') ?? '';
+  assert.ok(homeLayout.includes('android:format12Hour="h:mm"'));
+  assert.ok(homeLayout.includes('android:format24Hour="HH:mm"'));
+  assert.ok(!homeLayout.includes('android:format12Hr='));
+  assert.ok(!homeLayout.includes('android:format24Hr='));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/shizuku/ShizukuBridge.kt'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/shizuku/ShizukuCommands.kt'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/shizuku/ShizukuStatusMonitor.kt'));
