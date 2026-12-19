@@ -67,12 +67,13 @@ object ShizukuBridge {
         val finished = process.waitFor(TIMEOUT_SEC, TimeUnit.SECONDS)
         if (!finished) {
             process.destroy()
-            return ShellResult(false, "Command timed out")
+            ShellResult(false, "Command timed out")
+        } else {
+            val out = BufferedReader(InputStreamReader(process.inputStream)).readText().trim()
+            val err = BufferedReader(InputStreamReader(process.errorStream)).readText().trim()
+            val ok = process.exitValue() == 0
+            ShellResult(ok, (if (ok) out else err).ifBlank { if (ok) "ok" else "exit ${process.exitValue()}" })
         }
-        val out = BufferedReader(InputStreamReader(process.inputStream)).readText().trim()
-        val err = BufferedReader(InputStreamReader(process.errorStream)).readText().trim()
-        val ok = process.exitValue() == 0
-        ShellResult(ok, (if (ok) out else err).ifBlank { if (ok) "ok" else "exit ${process.exitValue()}" })
     } catch (e: Throwable) {
         ShellResult(false, e.message ?: "Shizuku execution failed")
     }

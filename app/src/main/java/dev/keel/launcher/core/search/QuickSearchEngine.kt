@@ -58,8 +58,13 @@ object QuickSearchEngine {
             if (left != null) {
                 while (peek() in listOf('+', '-')) {
                     val op = input[pos++]
-                    val right = parseTerm() ?: run { left = null; break }
-                    left = if (op == '+') left!! + right else left!! - right
+                    val right = parseTerm()
+                    if (right == null) {
+                        left = null
+                        break
+                    }
+                    val leftValue = left ?: break
+                    left = if (op == '+') leftValue + right else leftValue - right
                 }
             }
             left

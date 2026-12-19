@@ -54,20 +54,22 @@ object IconPackEngine {
         packRes = null
     }
 
-    fun importCustomIcon(ctx: Context, pkg: String, uri: Uri): Boolean = try {
-        val dir = File(ctx.filesDir, "custom_icons").apply { mkdirs() }
-        val input = ctx.contentResolver.openInputStream(uri) ?: return false
-        val bmp = BitmapFactory.decodeStream(input)
-        input.close()
-        if (bmp == null) return false
-        val scaled = Bitmap.createScaledBitmap(bmp, 192, 192, true)
-        FileOutputStream(File(dir, "${safeFileName(pkg)}.png")).use { out ->
-            scaled.compress(Bitmap.CompressFormat.PNG, 95, out)
+    fun importCustomIcon(ctx: Context, pkg: String, uri: Uri): Boolean {
+        return try {
+            val dir = File(ctx.filesDir, "custom_icons").apply { mkdirs() }
+            val input = ctx.contentResolver.openInputStream(uri) ?: return false
+            val bmp = BitmapFactory.decodeStream(input)
+            input.close()
+            if (bmp == null) return false
+            val scaled = Bitmap.createScaledBitmap(bmp, 192, 192, true)
+            FileOutputStream(File(dir, "${safeFileName(pkg)}.png")).use { out ->
+                scaled.compress(Bitmap.CompressFormat.PNG, 95, out)
+            }
+            cache.remove("custom:$pkg")
+            true
+        } catch (_: Exception) {
+            false
         }
-        cache.remove("custom:$pkg")
-        true
-    } catch (_: Exception) {
-        false
     }
 
     fun removeCustomIcon(ctx: Context, pkg: String) {
