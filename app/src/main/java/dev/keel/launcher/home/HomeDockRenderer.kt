@@ -26,11 +26,17 @@ import dev.keel.launcher.ui.IconShapeMask
  * matching search pills, and smoothly morphing spring-animated page indicators.
  */
 object HomeDockRenderer {
-    fun styleSearchBar(activity: Activity, view: View, config: KeelConfig) {
+    fun styleSearchBar(activity: Activity, view: View, config: KeelConfig, applyDockMargin: Boolean = false) {
+        val d = activity.resources.displayMetrics.density
         val palette = ThemeEngine.resolve(activity, config)
-        val radius = config.dockRadiusDp.coerceIn(0, 36).toFloat()
+        val radius = config.dockRadiusDp.coerceIn(0, 64).toFloat()
         view.background = ThemeEngine.glassPillBackground(activity, config, palette, radius)
-        view.elevation = 6f * activity.resources.displayMetrics.density
+        view.elevation = 6f * d
+        if (applyDockMargin) (view.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+            val side = if (config.dockEdgeToEdge) (14 * d).toInt() else (config.dockMarginDp.coerceIn(0, 64) * d).toInt().coerceAtLeast((8 * d).toInt())
+            lp.marginStart = side; lp.marginEnd = side
+            view.layoutParams = lp
+        }
     }
 
     fun renderDock(
@@ -39,7 +45,7 @@ object HomeDockRenderer {
         allApps: List<AppEntry>,
         config: KeelConfig,
         currentPage: Int,
-        onLaunch: (AppEntry) -> Unit,
+        onLaunch: (AppEntry, View?) -> Unit,
         onPickIcon: (String) -> Unit,
         onCustomizeApp: (AppEntry, Int) -> Unit,
         onSave: (KeelConfig) -> Unit,
@@ -48,14 +54,18 @@ object HomeDockRenderer {
         val d = activity.resources.displayMetrics.density
         val palette = ThemeEngine.resolve(activity, config)
         dock.visibility = if (config.dockEnabled) View.VISIBLE else View.GONE
+        val p = (config.dockPaddingDp.coerceIn(0, 40) * d).toInt()
+        val sz = (config.dockIconSizeDp.coerceIn(24, 96) * d).toInt()
+        val requestedH = (config.dockHeightDp.coerceIn(44, 140) * d).toInt()
+        val labelExtra = if (config.dockShowLabels) (16 * d).toInt() else 0
         val lp = dock.layoutParams as? ViewGroup.MarginLayoutParams
         if (lp != null) {
-            lp.height = (config.dockHeightDp.coerceIn(58, 108) * d).toInt()
-            lp.marginStart = 0
-            lp.marginEnd = 0
+            lp.height = maxOf(requestedH, sz + p + labelExtra)
+            val side = if (config.dockEdgeToEdge) 0 else (config.dockMarginDp.coerceIn(0, 64) * d).toInt()
+            lp.marginStart = side
+            lp.marginEnd = side
             dock.layoutParams = lp
         }
-        val p = (config.dockPaddingDp.coerceIn(2, 24) * d).toInt()
         dock.setPadding(p, p / 2, p, p / 2)
         dock.background = if (config.showDockBg) ThemeEngine.dockBackground(activity, config, palette) else null
         dock.elevation = if (config.showDockBg && config.dockStyle != "TRANSPARENT") 8f * d else 0f
@@ -68,7 +78,7 @@ object HomeDockRenderer {
                     dock.background = ThemeEngine.glassSurface(
                         ctx = activity,
                         palette = palette,
-                        radiusDp = config.dockRadiusDp.coerceIn(0, 36).toFloat(),
+                        radiusDp = config.dockRadiusDp.coerceIn(0, 64).toFloat(),
                         tintRgb = palette.accent and 0xFFFFFF,
                         fillAlpha = 0x50,
                         strokeColor = palette.accent,
@@ -95,8 +105,8 @@ object HomeDockRenderer {
 
         val byPkg = allApps.associateBy { it.pkg }
         val shape = IconShape.entries.firstOrNull { it.name == config.iconShape } ?: IconShape.SQUIRCLE
-        val sz = (config.dockIconSizeDp.coerceIn(32, 62) * d).toInt()
-        val pinned = config.dock.filter { it !in config.hiddenPkgs }.take(config.dockCols).mapNotNull { byPkg[it] }
+        val slots = config.dockCols.coerceIn(2, KeelConfig.MAX_DOCK)
+        val pinned = config.dock.filter { it !in config.hiddenPkgs }.take(slots).mapNotNull { byPkg[it] }
 
         if (pinned.isEmpty()) {
             dock.addView(TextView(activity).apply {
@@ -126,7 +136,7 @@ object HomeDockRenderer {
                 }
                 setOnClickListener {
                     HapticEngine.tap(this, config.hapticEnabled)
-                    SpringPhysics.tapPop(icon, config.reducedMotion) { onLaunch(app) }
+                    SpringPhysics.dockBounce(icon, dock, config.reducedMotion) { onLaunch(app, icon) }
                 }
                 setOnLongClickListener { v ->
                     HapticEngine.longPress(v, config.hapticEnabled)

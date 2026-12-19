@@ -101,7 +101,7 @@ object HomeDragHelper {
 
     fun pinToDock(config: KeelConfig, pkg: String, srcTag: Int): KeelConfig {
         val base = removeFromSource(config, pkg, srcTag)
-        val nextDock = (base.dock.filterNot { it == pkg } + pkg).takeLast(config.dockCols.coerceIn(4, 6))
+        val nextDock = (base.dock.filterNot { it == pkg } + pkg).takeLast(config.dockCols.coerceIn(2, KeelConfig.MAX_DOCK))
         return base.copy(dock = nextDock)
     }
 

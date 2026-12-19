@@ -23,7 +23,7 @@ import dev.keel.launcher.ui.IconShapeMask
 
 /** Full-featured app icon adapter supporting icon packs, custom icons, monochrome/themed, sizing, per-app hidden labels & custom badges. */
 class AppAdapter(
-    private val onClick: (AppEntry) -> Unit,
+    private val onClick: (AppEntry, View?) -> Unit,
     private val onLongClick: (View, AppEntry) -> Unit,
 ) : RecyclerView.Adapter<AppAdapter.VH>() {
 
@@ -72,7 +72,7 @@ class AppAdapter(
         val shape = IconShape.entries.firstOrNull { it.name == cfg.iconShape } ?: IconShape.SQUIRCLE
 
         val sizeDp = cfg.customIconSizes[app.pkg] ?: cfg.iconSizeDp
-        val px = (sizeDp.coerceIn(34, 72) * d).toInt()
+        val px = (sizeDp.coerceIn(24, 96) * d).toInt()
         holder.iconFrame.layoutParams = holder.iconFrame.layoutParams.apply {
             width = px + (6 * d).toInt()
             height = px + (6 * d).toInt()
@@ -129,7 +129,7 @@ class AppAdapter(
         }
         holder.itemView.setOnClickListener {
             HapticEngine.tap(it, cfg.hapticEnabled)
-            SpringPhysics.tapPop(holder.icon, cfg.reducedMotion) { onClick(app) }
+            SpringPhysics.tapPop(holder.icon, cfg.reducedMotion) { onClick(app, holder.icon) }
         }
         holder.itemView.setOnLongClickListener {
             HapticEngine.longPress(it, cfg.hapticEnabled)

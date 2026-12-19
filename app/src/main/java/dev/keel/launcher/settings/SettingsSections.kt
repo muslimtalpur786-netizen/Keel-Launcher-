@@ -69,9 +69,9 @@ object SettingsSections {
             val pairs = arrayOf(4 to 5, 4 to 6, 5 to 5, 5 to 6, 6 to 6)
             SettingsDialogs.pickOne(a, "Home grid", opts) { i -> save(c.copy(gridCols = pairs[i].first, gridRows = pairs[i].second)) }
         }
-        if (show("Icon size", "${c.iconSizeDp}")) ui.slider(R.drawable.ic_home, "Icon size", c.iconSizeDp, 36, 72, "dp") { saveLive(c.copy(iconSizeDp = it)) }
-        if (show("Icon padding spacing", "${c.homeIconPaddingDp}")) ui.slider(R.drawable.ic_tune, "Icon padding", c.homeIconPaddingDp, 2, 20, "dp") { saveLive(c.copy(homeIconPaddingDp = it)) }
-        if (show("Workspace margins", "${c.homeMarginDp}")) ui.slider(R.drawable.ic_tune, "Side margin", c.homeMarginDp, 4, 24, "dp") { saveLive(c.copy(homeMarginDp = it)) }
+        if (show("Icon size", "${c.iconSizeDp}")) ui.slider(R.drawable.ic_home, "Home icon size", c.iconSizeDp, 24, 96, "dp") { saveLive(c.copy(iconSizeDp = it)) }
+        if (show("Icon padding spacing", "${c.homeIconPaddingDp}")) ui.slider(R.drawable.ic_tune, "Icon padding", c.homeIconPaddingDp, 0, 32, "dp") { saveLive(c.copy(homeIconPaddingDp = it)) }
+        if (show("Workspace margins", "${c.homeMarginDp}")) ui.slider(R.drawable.ic_tune, "Side margin", c.homeMarginDp, 0, 48, "dp") { saveLive(c.copy(homeMarginDp = it)) }
         if (show("Page indicator", t(c.pageIndicatorStyle))) ui.action(R.drawable.ic_tune, "Page indicator", t(c.pageIndicatorStyle)) {
             val vals = PageIndicatorStyle.entries.map { it.name }.toTypedArray()
             SettingsDialogs.pickOne(a, "Indicator style", vals.map(t).toTypedArray()) { i -> save(c.copy(pageIndicatorStyle = vals[i])) }
@@ -107,14 +107,13 @@ object SettingsSections {
             val vals = DockStyle.entries.map { it.name }.toTypedArray()
             SettingsDialogs.pickOne(a, "Dock style", vals.map(t).toTypedArray()) { i -> save(c.copy(dockStyle = vals[i])) }
         }
-        if (show("Dock height", "${c.dockHeightDp}")) ui.slider(R.drawable.ic_tune, "Dock height", c.dockHeightDp, 58, 104, "dp") { saveLive(c.copy(dockHeightDp = it)) }
-        if (show("Dock corner radius", "${c.dockRadiusDp}")) ui.slider(R.drawable.ic_tune, "Corner radius", c.dockRadiusDp, 0, 36, "dp") { saveLive(c.copy(dockRadiusDp = it)) }
-        if (show("Dock padding", "${c.dockPaddingDp}")) ui.slider(R.drawable.ic_tune, "Dock padding", c.dockPaddingDp, 2, 24, "dp") { saveLive(c.copy(dockPaddingDp = it)) }
-        if (show("Dock icon size", "${c.dockIconSizeDp}")) ui.slider(R.drawable.ic_home, "Dock icon size", c.dockIconSizeDp, 34, 60, "dp") { saveLive(c.copy(dockIconSizeDp = it)) }
-        if (show("Dock columns", "${c.dockCols}")) ui.action(R.drawable.ic_grid, "Dock slots", "${c.dockCols} pinned apps") {
-            val opts = arrayOf("4 apps", "5 apps", "6 apps"); val vs = intArrayOf(4, 5, 6)
-            SettingsDialogs.pickOne(a, "Dock columns", opts) { i -> save(c.copy(dockCols = vs[i])) }
-        }
+        if (show("Dock height", "${c.dockHeightDp}")) ui.slider(R.drawable.ic_tune, "Dock height", c.dockHeightDp, 44, 140, "dp") { saveLive(c.copy(dockHeightDp = it)) }
+        if (show("Dock width margin", "${c.dockMarginDp}")) ui.slider(R.drawable.ic_tune, "Dock side margin (width)", c.dockMarginDp, 0, 64, "dp") { saveLive(c.copy(dockMarginDp = it)) }
+        if (show("Dock padding", "${c.dockPaddingDp}")) ui.slider(R.drawable.ic_tune, "Dock padding", c.dockPaddingDp, 0, 40, "dp") { saveLive(c.copy(dockPaddingDp = it)) }
+        if (show("Dock corner radius", "${c.dockRadiusDp}")) ui.slider(R.drawable.ic_tune, "Dock corner radius", c.dockRadiusDp, 0, 64, "dp") { saveLive(c.copy(dockRadiusDp = it)) }
+        if (show("Dock slots columns", "${c.dockCols}")) ui.slider(R.drawable.ic_grid, "Dock slots", c.dockCols, 2, KeelConfig.MAX_DOCK, " apps") { saveLive(c.copy(dockCols = it)) }
+        if (show("Dock icon size", "${c.dockIconSizeDp}")) ui.slider(R.drawable.ic_home, "Dock icon size", c.dockIconSizeDp, 24, 96, "dp") { saveLive(c.copy(dockIconSizeDp = it)) }
+        if (show("Dock labels", "names")) ui.toggle(R.drawable.ic_home, "Dock labels", "Show app names below dock icons", c.dockShowLabels) { save(c.copy(dockShowLabels = it)) }
 
         // 5. Icons
         ui.section("Icons & packs")

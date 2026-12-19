@@ -63,16 +63,44 @@ object SpringPhysics {
             return
         }
         icon.animate().cancel()
-        icon.animate().scaleX(0.89f).scaleY(0.89f).setDuration(55).withEndAction {
-            icon.animate().scaleX(1f).scaleY(1f).setDuration(230).setInterpolator(BOUNCY).start()
+        icon.animate().scaleX(0.89f).scaleY(0.89f).setDuration(46).setInterpolator(SNAPPY).withEndAction {
+            icon.animate().scaleX(1f).scaleY(1f).setDuration(190).setInterpolator(BOUNCY).start()
             onDone()
         }.start()
+    }
+
+    /** Crisp micro-bounce on the dock icon plus a subtle cushion pulse on the dock pill. */
+    fun dockBounce(icon: View, dock: View, reducedMotion: Boolean, onDone: () -> Unit) {
+        if (reducedMotion) {
+            onDone()
+            return
+        }
+        dock.animate().cancel()
+        dock.animate().scaleX(0.985f).scaleY(0.97f).setDuration(52).withEndAction {
+            dock.animate().scaleX(1f).scaleY(1f).setDuration(200).setInterpolator(BOUNCY).start()
+        }.start()
+        tapPop(icon, false, onDone)
+    }
+
+    /** Fast, subtle GPU spring settle for drawer rows after opening, filtering, or fling stop. */
+    fun drawerItemSettle(view: View, reducedMotion: Boolean, offsetDp: Float = 8f) {
+        if (reducedMotion) return
+        val d = view.resources.displayMetrics.density
+        view.animate().cancel()
+        view.translationY = offsetDp * d
+        view.scaleX = 0.97f
+        view.scaleY = 0.97f
+        view.animate()
+            .translationY(0f).scaleX(1f).scaleY(1f)
+            .setDuration(190L)
+            .setInterpolator(SNAPPY)
+            .start()
     }
 
     fun pressScale(view: View, reducedMotion: Boolean) {
         if (reducedMotion) return
         view.animate().cancel()
-        view.animate().scaleX(0.92f).scaleY(0.92f).setDuration(90).setInterpolator(SNAPPY).start()
+        view.animate().scaleX(0.90f).scaleY(0.90f).setDuration(70).setInterpolator(SNAPPY).start()
     }
 
     fun releaseScale(view: View, reducedMotion: Boolean) {
@@ -81,7 +109,7 @@ object SpringPhysics {
             return
         }
         view.animate().cancel()
-        view.animate().scaleX(1f).scaleY(1f).setDuration(220).setInterpolator(BOUNCY).start()
+        view.animate().scaleX(1f).scaleY(1f).setDuration(180).setInterpolator(BOUNCY).start()
     }
 
     fun springBackX(view: View, reducedMotion: Boolean) {
@@ -89,7 +117,7 @@ object SpringPhysics {
             view.translationX = 0f
             return
         }
-        view.animate().translationX(0f).setDuration(300).setInterpolator(BOUNCY).start()
+        view.animate().translationX(0f).setDuration(260).setInterpolator(BOUNCY).start()
     }
 
     fun springBackY(view: View, reducedMotion: Boolean) {
@@ -97,7 +125,7 @@ object SpringPhysics {
             view.translationY = 0f
             return
         }
-        view.animate().translationY(0f).setDuration(280).setInterpolator(BOUNCY).start()
+        view.animate().translationY(0f).setDuration(240).setInterpolator(BOUNCY).start()
     }
 
     fun hapticClick(view: View, enabled: Boolean) = HapticEngine.tabSwitch(view, enabled)

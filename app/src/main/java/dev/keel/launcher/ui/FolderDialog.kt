@@ -5,6 +5,9 @@ import android.content.Context
 import android.graphics.Color
 import android.os.Build
 import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.EditText
@@ -30,7 +33,7 @@ object FolderDialog {
         byPkg: Map<String, AppEntry>,
         allApps: List<AppEntry>,
         config: KeelConfig,
-        onLaunch: (AppEntry) -> Unit,
+        onLaunch: (AppEntry, View?) -> Unit,
         onUpdate: (LauncherFolder?) -> Unit,
     ) {
         val d = context.resources.displayMetrics.density
@@ -77,16 +80,47 @@ object FolderDialog {
             }
         }
 
+        var closing = false
+        fun dismissSmooth(after: (() -> Unit)? = null) {
+            if (closing) return
+            closing = true
+            if (config.reducedMotion) {
+                dialog.dismiss(); after?.invoke(); return
+            }
+            root.animate().cancel()
+            root.animate().scaleX(0.88f).scaleY(0.88f).alpha(0f)
+                .setDuration(140L).setInterpolator(SpringPhysics.DISMISS)
+                .withEndAction { dialog.dismiss(); after?.invoke() }.start()
+        }
+        dialog.setOnKeyListener { _, keyCode, ev ->
+            if (keyCode == KeyEvent.KEYCODE_BACK && ev.action == KeyEvent.ACTION_UP) { dismissSmooth(); true } else false
+        }
+
         folder.packages.mapNotNull { byPkg[it] }.forEach { app ->
+            val iv = ImageView(context).apply {
+                val sz = (config.iconSizeDp.coerceIn(28, 72) * d).toInt()
+                layoutParams = ViewGroup.LayoutParams(sz, sz)
+                setImageDrawable(IconPackEngine.resolve(context, app.pkg, app.component.flattenToShortString(), config.iconPackPkg, app.icon))
+                IconShapeMask.apply(this, shape)
+            }
             val cell = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 val p = (8 * d).toInt()
                 setPadding(p, p, p, p)
+                setOnTouchListener { _, ev ->
+                    when (ev.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> SpringPhysics.pressScale(iv, config.reducedMotion)
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> SpringPhysics.releaseScale(iv, config.reducedMotion)
+                    }
+                    false
+                }
                 setOnClickListener {
                     HapticEngine.tap(this, config.hapticEnabled)
-                    dialog.dismiss()
-                    onLaunch(app)
+                    SpringPhysics.tapPop(iv, config.reducedMotion) {
+                        onLaunch(app, iv)
+                        dismissSmooth()
+                    }
                 }
                 setOnLongClickListener {
                     HapticEngine.longPress(this, config.hapticEnabled)
@@ -94,19 +128,12 @@ object FolderDialog {
                         .setTitle("Remove ${app.label} from ${folder.name}?")
                         .setPositiveButton("Remove") { _, _ ->
                             val nextPkgs = folder.packages - app.pkg
-                            dialog.dismiss()
-                            onUpdate(if (nextPkgs.isEmpty()) null else folder.copy(packages = nextPkgs))
+                            dismissSmooth { onUpdate(if (nextPkgs.isEmpty()) null else folder.copy(packages = nextPkgs)) }
                         }
                         .setNegativeButton("Cancel", null)
                         .show()
                     true
                 }
-            }
-            val iv = ImageView(context).apply {
-                val sz = (48 * d).toInt()
-                layoutParams = ViewGroup.LayoutParams(sz, sz)
-                setImageDrawable(IconPackEngine.resolve(context, app.pkg, app.component.flattenToShortString(), config.iconPackPkg, app.icon))
-                IconShapeMask.apply(this, shape)
             }
             val tv = TextView(context).apply {
                 text = config.customLabels[app.pkg] ?: app.label
@@ -170,9 +197,9 @@ object FolderDialog {
         root.addView(actions)
 
         if (!config.reducedMotion) {
-            root.scaleX = 0.85f; root.scaleY = 0.85f; root.alpha = 0f
+            root.scaleX = 0.86f; root.scaleY = 0.86f; root.alpha = 0f
             root.animate().scaleX(1f).scaleY(1f).alpha(1f)
-                .setDuration(config.animDurationMs.coerceIn(190, 340).toLong())
+                .setDuration(config.animDurationMs.coerceIn(150, 280).toLong())
                 .setInterpolator(SpringPhysics.BOUNCY)
                 .start()
         }

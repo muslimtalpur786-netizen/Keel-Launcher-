@@ -1,6 +1,7 @@
 package dev.keel.launcher.home
 
 import android.app.Activity
+import android.app.ActivityOptions
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
@@ -67,7 +68,7 @@ class HomeActivity : Activity() {
     private var currentPage = 0; private var editMode = false; private var pendingIconPkg: String? = null
     private var twoFingerStartY = 0f; private var dragDownX = 0f; private var dragDownY = 0f
     private var interactiveDrawerDrag = false; private var velocityTracker: VelocityTracker? = null
-    private var firstRender = true
+    private var firstRender = true; private var returningFromApp = false
     private val openCustomize: (AppEntry, Int) -> Unit = { app, pg -> AppCustomizeDialog.show(this, app, config, pg, ::pickCustomIcon) { saveConfig(it) } }
     private val packageReceiver = object : BroadcastReceiver() { override fun onReceive(context: Context?, intent: Intent?) = reload() }
 
@@ -135,11 +136,10 @@ class HomeActivity : Activity() {
         val drawerContent = findViewById<View>(R.id.drawerContent); val padH = dpInt(14)
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()); val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            val side = if (config.dockEdgeToEdge) 0 else padH
-            homeContent.setPadding(side + bars.left, bars.top + dpInt(8), side + bars.right, bars.bottom + dpInt(10))
+            homeContent.setPadding(bars.left, bars.top + dpInt(8), bars.right, bars.bottom + dpInt(10))
+            (glance.parent as? View)?.setPadding(padH, 0, padH, 0); clock.setPadding(padH, 0, padH, 0)
             drawerContent.setPadding(padH + bars.left, bars.top + dpInt(8), padH + bars.right, maxOf(bars.bottom, ime.bottom) + dpInt(14))
-            safeBanner.setPadding(dpInt(12), bars.top + dpInt(8), dpInt(12), dpInt(10))
-            insets
+            safeBanner.setPadding(dpInt(12), bars.top + dpInt(8), dpInt(12), dpInt(10)); insets
         }
     }
 
@@ -182,14 +182,10 @@ class HomeActivity : Activity() {
                         val dx = ev.rawX - dragDownX; val dy = ev.rawY - dragDownY
                         if (config.swipeUpAction == "APP_DRAWER" && dy < -dpInt(22) && abs(dy) > abs(dx) * 1.25f) {
                             if (!interactiveDrawerDrag) {
-                                interactiveDrawerDrag = true
-                                val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
-                                super.dispatchTouchEvent(cancel); cancel.recycle()
-                                drawerCtrl.beginInteractiveOpen()
+                                interactiveDrawerDrag = true; val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+                                super.dispatchTouchEvent(cancel); cancel.recycle(); drawerCtrl.beginInteractiveOpen()
                             }
-                            val h = resources.displayMetrics.heightPixels.toFloat()
-                            drawerCtrl.updateInteractiveDrag((h + dy).coerceIn(0f, h))
-                            return true
+                            val h = resources.displayMetrics.heightPixels.toFloat(); drawerCtrl.updateInteractiveDrag((h + dy).coerceIn(0f, h)); return true
                         } else if (!interactiveDrawerDrag && abs(dx) > dpInt(16) && abs(dx) > abs(dy)) {
                             val edge = (dx > 0 && !homePager.canScrollHorizontally(-1)) || (dx < 0 && !homePager.canScrollHorizontally(1))
                             if (edge && !config.reducedMotion) homePager.translationX = SpringPhysics.dampOverscroll(dx, dpInt(72).toFloat())
@@ -197,15 +193,12 @@ class HomeActivity : Activity() {
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    velocityTracker?.addMovement(ev); velocityTracker?.computeCurrentVelocity(1000)
-                    val vy = velocityTracker?.yVelocity ?: 0f
-                    velocityTracker?.recycle(); velocityTracker = null
-                    SpringPhysics.springBackX(homePager, config.reducedMotion)
+                    velocityTracker?.addMovement(ev); velocityTracker?.computeCurrentVelocity(1000); val vy = velocityTracker?.yVelocity ?: 0f
+                    velocityTracker?.recycle(); velocityTracker = null; SpringPhysics.springBackX(homePager, config.reducedMotion)
                     if (interactiveDrawerDrag) {
                         interactiveDrawerDrag = false
-                        val draggedEnough = (dragDownY - ev.rawY) > resources.displayMetrics.heightPixels * 0.13f
-                        drawerCtrl.settleInteractiveDrag(shouldClose = !(draggedEnough || vy < -FLING_SPEED))
-                        return true
+                        val open = (dragDownY - ev.rawY) > resources.displayMetrics.heightPixels * 0.13f || vy < -FLING_SPEED
+                        drawerCtrl.settleInteractiveDrag(shouldClose = !open); return true
                     }
                 }
             }
@@ -226,7 +219,14 @@ class HomeActivity : Activity() {
         safeBanner.visibility = if (guard.isSafeMode) View.VISIBLE else View.GONE
         config = if (guard.isSafeMode) KeelConfig() else store.load(); applyVisualConfig(); reload()
     }
-    override fun onResume() { super.onResume(); glance.refresh(); handler.postDelayed(markStable, STABLE_AFTER_MS) }
+    override fun onResume() {
+        super.onResume(); glance.refresh(); handler.postDelayed(markStable, STABLE_AFTER_MS)
+        if (returningFromApp && !config.reducedMotion && !drawerCtrl.isOpen) {
+            homeContent.animate().cancel(); homeContent.scaleX = 1.035f; homeContent.scaleY = 1.035f; homeContent.alpha = 0.92f
+            homeContent.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(190L).setInterpolator(SpringPhysics.SNAPPY).start()
+        }
+        returningFromApp = false
+    }
     override fun onPause() { QuickActionBubble.dismiss(); handler.removeCallbacks(markStable); super.onPause() }
     override fun onStop() {
         try { widgetHost.stopListening() } catch (_: Exception) { }
@@ -250,7 +250,7 @@ class HomeActivity : Activity() {
         qsbAbove.visibility = if (config.searchPlacement == "ABOVE_DOCK") View.VISIBLE else View.GONE; qsbBelow.visibility = if (config.searchPlacement == "BELOW_DOCK") View.VISIBLE else View.GONE
         val p = ThemeEngine.resolve(this, config)
         findViewById<View>(R.id.btnQuickHealth).background = ThemeEngine.iconBtnSurface(this, p); findViewById<View>(R.id.btnQuickSettings).background = ThemeEngine.iconBtnSurface(this, p)
-        HomeDockRenderer.styleSearchBar(this, qsbAbove, config); HomeDockRenderer.styleSearchBar(this, qsbBelow, config); HomeDockRenderer.styleSearchBar(this, editBar, config)
+        HomeDockRenderer.styleSearchBar(this, qsbAbove, config, true); HomeDockRenderer.styleSearchBar(this, qsbBelow, config, true); HomeDockRenderer.styleSearchBar(this, editBar, config, true)
         devOverlay.visibility = if (config.devOverlay) View.VISIBLE else View.GONE
         if (config.devOverlay) devOverlay.text = "${config.themeMode} · ${allApps.size} apps · ${DeviceAdaptationEngine.current()?.summary().orEmpty()}"
         ViewCompat.requestApplyInsets(root); ThemeEngine.clearBlur(homeContent); ThemeEngine.clearBlur(homePager); ThemeEngine.clearBlur(dock)
@@ -283,10 +283,14 @@ class HomeActivity : Activity() {
             else widgetHost.deleteAppWidgetId(id)
         }
     }
-    private fun launch(app: AppEntry) {
-        AppCategories.recordLaunch(this, app.pkg)
-        try { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(app.component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) }
-        catch (_: Exception) { Toast.makeText(this, "Can't open ${app.label}", Toast.LENGTH_SHORT).show(); reload() }
+    private fun launch(app: AppEntry, source: View? = null) {
+        AppCategories.recordLaunch(this, app.pkg); returningFromApp = true
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(app.component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        val opts = if (source != null && !config.reducedMotion) {
+            try { ActivityOptions.makeClipRevealAnimation(source, 0, 0, maxOf(1, source.width), maxOf(1, source.height)).toBundle() } catch (_: Exception) { null }
+        } else null
+        try { if (opts != null) startActivity(intent, opts) else startActivity(intent) }
+        catch (_: Exception) { returningFromApp = false; Toast.makeText(this, "Can't open ${app.label}", Toast.LENGTH_SHORT).show(); reload() }
         drawerCtrl.close()
     }
     private fun dpInt(v: Int): Int = (v * resources.displayMetrics.density).toInt()

@@ -124,10 +124,26 @@ object AppCustomizeDialog {
     }
 
     private fun promptIconSize(activity: Activity, app: AppEntry, config: KeelConfig, onSave: (KeelConfig) -> Unit) {
-        val sizes = arrayOf("Small (40dp)", "Compact (46dp)", "Default (52dp)", "Large (58dp)", "XL (66dp)")
-        val vals = intArrayOf(40, 46, 52, 58, 66)
-        AlertDialog.Builder(activity).setTitle("Icon size for ${app.label}").setItems(sizes) { _, i ->
-            onSave(config.copy(customIconSizes = config.customIconSizes + (app.pkg to vals[i])))
-        }.show()
+        val d = activity.resources.displayMetrics.density
+        val start = (config.customIconSizes[app.pkg] ?: config.iconSizeDp).coerceIn(24, 96)
+        val box = android.widget.LinearLayout(activity).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding((22 * d).toInt(), (14 * d).toInt(), (22 * d).toInt(), (6 * d).toInt())
+        }
+        val readout = android.widget.TextView(activity).apply { text = "${start}dp"; textSize = 15f }
+        var picked = start
+        val bar = android.widget.SeekBar(activity).apply {
+            max = 96 - 24; progress = start - 24
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: android.widget.SeekBar?, p: Int, u: Boolean) { picked = 24 + p; readout.text = "${picked}dp" }
+                override fun onStartTrackingTouch(sb: android.widget.SeekBar?) = Unit
+                override fun onStopTrackingTouch(sb: android.widget.SeekBar?) = Unit
+            })
+        }
+        box.addView(readout); box.addView(bar)
+        AlertDialog.Builder(activity).setTitle("Icon size for ${app.label}").setView(box)
+            .setPositiveButton("Apply") { _, _ -> onSave(config.copy(customIconSizes = config.customIconSizes + (app.pkg to picked))) }
+            .setNeutralButton("Reset") { _, _ -> onSave(config.copy(customIconSizes = config.customIconSizes - app.pkg)) }
+            .setNegativeButton("Cancel", null).show()
     }
 }

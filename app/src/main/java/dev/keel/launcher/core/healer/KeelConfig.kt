@@ -37,6 +37,7 @@ data class KeelConfig(
     val dockEnabled: Boolean = true,
     val dockCols: Int = 5,
     val dockHeightDp: Int = 76,
+    val dockMarginDp: Int = 12,
     val dockRadiusDp: Int = 28,
     val dockPaddingDp: Int = 8,
     val dockIconSizeDp: Int = 46,
@@ -99,7 +100,7 @@ data class KeelConfig(
 
     companion object {
         const val VERSION = 3
-        const val MAX_DOCK = 6
+        const val MAX_DOCK = 8
         const val MAX_HOME = 36
 
         fun fromJson(raw: String?): KeelConfig? = KeelConfigCodec.decode(raw)

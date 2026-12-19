@@ -209,7 +209,7 @@ object ThemeEngine {
         if (config.dockStyle == "TRANSPARENT" && !config.showDockBg) {
             return GradientDrawable().apply { setColor(Color.TRANSPARENT) }
         }
-        return glassPillBackground(ctx, config, palette, config.dockRadiusDp.coerceIn(0, 36).toFloat(), edgeToEdge = config.dockEdgeToEdge)
+        return glassPillBackground(ctx, config, palette, config.dockRadiusDp.coerceIn(0, 64).toFloat(), edgeToEdge = config.dockEdgeToEdge)
     }
 
     /** Translucent frosted gradient for app drawer backdrop so live blurred wallpaper stays visible. */

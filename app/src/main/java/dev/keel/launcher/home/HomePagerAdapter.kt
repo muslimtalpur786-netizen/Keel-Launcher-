@@ -40,7 +40,7 @@ class HomePagerAdapter(
     private val activity: Activity,
     private val widgetHost: AppWidgetHost,
     private val widgetManager: AppWidgetManager,
-    private val onLaunch: (AppEntry) -> Unit,
+    private val onLaunch: (AppEntry, View?) -> Unit,
     private val onPickIcon: (String) -> Unit,
     private val onCustomizeApp: (AppEntry, Int) -> Unit,
     private val onSaveConfig: (KeelConfig) -> Unit,
@@ -74,8 +74,8 @@ class HomePagerAdapter(
         val box = holder.container; box.removeAllViews()
         val d = activity.resources.displayMetrics.density
         val palette = ThemeEngine.resolve(activity, config)
-        val margin = (config.homeMarginDp.coerceIn(4, 24) * d).toInt()
-        box.setPadding(margin / 2, (2 * d).toInt(), margin / 2, (4 * d).toInt())
+        val margin = (config.homeMarginDp.coerceIn(0, 48) * d).toInt()
+        box.setPadding(margin, (2 * d).toInt(), margin, (4 * d).toInt())
 
         config.widgets.filter { it.pageIndex == position }.forEach { wp ->
             val info = widgetManager.getAppWidgetInfo(wp.appWidgetId) ?: return@forEach
@@ -97,9 +97,9 @@ class HomePagerAdapter(
         }
 
         val rows = config.gridRows.coerceIn(4, 7)
-        val cols = config.gridCols.coerceIn(4, 6)
+        val cols = config.gridCols.coerceIn(3, 7)
         val cellMap = FreeformGrid.resolvePage(config, position)
-        val cellPad = (config.homeIconPaddingDp.coerceIn(2, 20) * d).toInt()
+        val cellPad = (config.homeIconPaddingDp.coerceIn(0, 32) * d).toInt()
         val matrix = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
 
         for (r in 0 until rows) {
@@ -155,7 +155,7 @@ class HomePagerAdapter(
     private fun buildFolderCell(folder: LauncherFolder, page: Int, row: Int, col: Int, cellPad: Int, palette: dev.keel.launcher.core.theme.KeelPalette): View {
         val d = activity.resources.displayMetrics.density
         val shape = IconShape.entries.firstOrNull { it.name == config.iconShape } ?: IconShape.SQUIRCLE
-        val size = (config.iconSizeDp.coerceIn(36, 72) * d).toInt()
+        val size = (config.iconSizeDp.coerceIn(24, 96) * d).toInt()
         val cell = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(cellPad / 2, cellPad / 2, cellPad / 2, cellPad / 2)
         }
@@ -188,6 +188,12 @@ class HomePagerAdapter(
                 lr.addView(slot, LinearLayout.LayoutParams(0, -1, 1f))
             }
             thumb.addView(lr, LinearLayout.LayoutParams(-1, 0, 1f))
+        }
+        cell.setOnTouchListener { _, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> SpringPhysics.pressScale(thumb, config.reducedMotion)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> SpringPhysics.releaseScale(thumb, config.reducedMotion)
+            }; false
         }
         cell.setOnClickListener { SpringPhysics.tapPop(thumb, config.reducedMotion, openFolder) }
         cell.setOnLongClickListener {
@@ -226,7 +232,7 @@ class HomePagerAdapter(
         val v = LayoutInflater.from(activity).inflate(R.layout.item_app, null, false)
         val d = activity.resources.displayMetrics.density
         val shape = IconShape.entries.firstOrNull { it.name == config.iconShape } ?: IconShape.SQUIRCLE
-        val px = ((config.customIconSizes[app.pkg] ?: config.iconSizeDp).coerceIn(34, 72) * d).toInt()
+        val px = ((config.customIconSizes[app.pkg] ?: config.iconSizeDp).coerceIn(24, 96) * d).toInt()
         val frame = v.findViewById<FrameLayout>(R.id.iconFrame); val icon = v.findViewById<ImageView>(R.id.icon)
         val badge = v.findViewById<TextView>(R.id.badge); val label = v.findViewById<TextView>(R.id.label)
 
@@ -254,7 +260,7 @@ class HomePagerAdapter(
         }
         v.setOnClickListener {
             if (editMode) { HapticEngine.tabSwitch(v, config.hapticEnabled); HomeDragHelper.showMoveMenu(activity, config, app, page, row, col, onCustomizeApp, onSaveConfig) }
-            else SpringPhysics.tapPop(icon, config.reducedMotion) { onLaunch(app) }
+            else SpringPhysics.tapPop(icon, config.reducedMotion) { onLaunch(app, icon) }
         }
         v.setOnLongClickListener {
             HapticEngine.longPress(v, config.hapticEnabled)

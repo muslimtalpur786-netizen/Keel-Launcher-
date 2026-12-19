@@ -36,7 +36,7 @@ object FreeformGrid {
     /** Computes the exact (row, col) -> occupant map for a single home page. */
     fun resolvePage(config: KeelConfig, pageIndex: Int): Map<Pair<Int, Int>, CellOccupant> {
         val rows = config.gridRows.coerceIn(4, 7)
-        val cols = config.gridCols.coerceIn(4, 6)
+        val cols = config.gridCols.coerceIn(3, 7)
         val out = linkedMapOf<Pair<Int, Int>, CellOccupant>()
         val used = mutableSetOf<Pair<Int, Int>>()
 
@@ -85,7 +85,7 @@ object FreeformGrid {
     /** Moves any app (from Home, Dock, or Drawer) directly to an exact (page, row, col) slot. */
     fun placeAppAt(config: KeelConfig, pkg: String, srcTag: Int, dstPage: Int, dstRow: Int, dstCol: Int): KeelConfig {
         val rows = config.gridRows.coerceIn(4, 7)
-        val cols = config.gridCols.coerceIn(4, 6)
+        val cols = config.gridCols.coerceIn(3, 7)
         val safeRow = dstRow.coerceIn(0, rows - 1)
         val safeCol = dstCol.coerceIn(0, cols - 1)
 
@@ -114,7 +114,7 @@ object FreeformGrid {
     /** Moves an existing folder directly to an exact (page, row, col) slot. */
     fun placeFolderAt(config: KeelConfig, folderId: String, dstPage: Int, dstRow: Int, dstCol: Int): KeelConfig {
         val rows = config.gridRows.coerceIn(4, 7)
-        val cols = config.gridCols.coerceIn(4, 6)
+        val cols = config.gridCols.coerceIn(3, 7)
         val targetEncoded = encodePos(dstPage, dstRow.coerceIn(0, rows - 1), dstCol.coerceIn(0, cols - 1))
         val key = folderKey(folderId)
         val nextPos = config.homePositions.toMutableMap()

@@ -25,11 +25,11 @@ object KeelConfigCodec {
             .put("infiniteScroll", c.infiniteScroll)
             .put("workspaceLocked", c.workspaceLocked)
             .put("pageIndicatorStyle", c.pageIndicatorStyle)
-            .put("gridCols", c.gridCols.coerceIn(4, 6))
-            .put("gridRows", c.gridRows.coerceIn(4, 6))
-            .put("homeMarginDp", c.homeMarginDp.coerceIn(4, 28))
-            .put("homeIconPaddingDp", c.homeIconPaddingDp.coerceIn(2, 20))
-            .put("iconSizeDp", c.iconSizeDp.coerceIn(36, 72))
+            .put("gridCols", c.gridCols.coerceIn(3, 7))
+            .put("gridRows", c.gridRows.coerceIn(4, 7))
+            .put("homeMarginDp", c.homeMarginDp.coerceIn(0, 48))
+            .put("homeIconPaddingDp", c.homeIconPaddingDp.coerceIn(0, 32))
+            .put("iconSizeDp", c.iconSizeDp.coerceIn(24, 96))
             .put("labelSizeSp", c.labelSizeSp.coerceIn(9, 16))
             .put("showLabels", c.showLabels)
             .put("showAtAGlance", c.showAtAGlance)
@@ -42,11 +42,12 @@ object KeelConfigCodec {
             .put("folders", FolderStore.toJsonArray(c.folders))
             .put("widgets", WidgetPlacement.toJsonArray(c.widgets))
             .put("dockEnabled", c.dockEnabled)
-            .put("dockCols", c.dockCols.coerceIn(4, 6))
-            .put("dockHeightDp", c.dockHeightDp.coerceIn(56, 108))
-            .put("dockRadiusDp", c.dockRadiusDp.coerceIn(0, 40))
-            .put("dockPaddingDp", c.dockPaddingDp.coerceIn(2, 20))
-            .put("dockIconSizeDp", c.dockIconSizeDp.coerceIn(32, 60))
+            .put("dockCols", c.dockCols.coerceIn(2, KeelConfig.MAX_DOCK))
+            .put("dockHeightDp", c.dockHeightDp.coerceIn(44, 140))
+            .put("dockMarginDp", c.dockMarginDp.coerceIn(0, 64))
+            .put("dockRadiusDp", c.dockRadiusDp.coerceIn(0, 64))
+            .put("dockPaddingDp", c.dockPaddingDp.coerceIn(0, 40))
+            .put("dockIconSizeDp", c.dockIconSizeDp.coerceIn(24, 96))
             .put("dockStyle", c.dockStyle)
             .put("dockEdgeToEdge", c.dockEdgeToEdge)
             .put("showDockBg", c.showDockBg)
@@ -117,7 +118,7 @@ object KeelConfigCodec {
                 val it = so.keys()
                 while (it.hasNext()) {
                     val k = it.next()
-                    sizesMap[k] = so.optInt(k, 52).coerceIn(32, 76)
+                    sizesMap[k] = so.optInt(k, 52).coerceIn(24, 96)
                 }
             }
             val sortRaw = o.optString("drawerSort", "ALPHA").uppercase().let {
@@ -133,11 +134,11 @@ object KeelConfigCodec {
                 infiniteScroll = o.optBoolean("infiniteScroll", false),
                 workspaceLocked = o.optBoolean("workspaceLocked", false),
                 pageIndicatorStyle = enumOr(o, "pageIndicatorStyle", "DOTS", PageIndicatorStyle.entries.map { it.name }),
-                gridCols = o.optInt("gridCols", 4).coerceIn(4, 6),
-                gridRows = o.optInt("gridRows", 5).coerceIn(4, 6),
-                homeMarginDp = o.optInt("homeMarginDp", 14).coerceIn(4, 28),
-                homeIconPaddingDp = o.optInt("homeIconPaddingDp", 8).coerceIn(2, 20),
-                iconSizeDp = o.optInt("iconSizeDp", 52).coerceIn(36, 72),
+                gridCols = o.optInt("gridCols", 4).coerceIn(3, 7),
+                gridRows = o.optInt("gridRows", 5).coerceIn(4, 7),
+                homeMarginDp = o.optInt("homeMarginDp", 14).coerceIn(0, 48),
+                homeIconPaddingDp = o.optInt("homeIconPaddingDp", 8).coerceIn(0, 32),
+                iconSizeDp = o.optInt("iconSizeDp", 52).coerceIn(24, 96),
                 labelSizeSp = o.optInt("labelSizeSp", 12).coerceIn(9, 16),
                 showLabels = o.optBoolean("showLabels", true),
                 showAtAGlance = o.optBoolean("showAtAGlance", true),
@@ -150,11 +151,12 @@ object KeelConfigCodec {
                 folders = FolderStore.fromJsonArray(o.optJSONArray("folders")),
                 widgets = WidgetPlacement.fromJsonArray(o.optJSONArray("widgets")),
                 dockEnabled = o.optBoolean("dockEnabled", true),
-                dockCols = o.optInt("dockCols", 5).coerceIn(4, 6),
-                dockHeightDp = o.optInt("dockHeightDp", 74).coerceIn(56, 108),
-                dockRadiusDp = o.optInt("dockRadiusDp", 26).coerceIn(0, 40),
-                dockPaddingDp = o.optInt("dockPaddingDp", 8).coerceIn(2, 20),
-                dockIconSizeDp = o.optInt("dockIconSizeDp", 46).coerceIn(32, 60),
+                dockCols = o.optInt("dockCols", 5).coerceIn(2, KeelConfig.MAX_DOCK),
+                dockHeightDp = o.optInt("dockHeightDp", 76).coerceIn(44, 140),
+                dockMarginDp = o.optInt("dockMarginDp", 12).coerceIn(0, 64),
+                dockRadiusDp = o.optInt("dockRadiusDp", 28).coerceIn(0, 64),
+                dockPaddingDp = o.optInt("dockPaddingDp", 8).coerceIn(0, 40),
+                dockIconSizeDp = o.optInt("dockIconSizeDp", 46).coerceIn(24, 96),
                 dockStyle = enumOr(o, "dockStyle", "FROSTED", DockStyle.entries.map { it.name }),
                 dockEdgeToEdge = o.optBoolean("dockEdgeToEdge", false),
                 showDockBg = o.optBoolean("showDockBg", true),

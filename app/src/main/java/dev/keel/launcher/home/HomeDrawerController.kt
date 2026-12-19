@@ -52,7 +52,7 @@ class HomeDrawerController(
     private val webSearchCard: TextView,
     private val grid: RecyclerView,
     private val adapter: AppAdapter,
-    private val onLaunch: (AppEntry) -> Unit,
+    private val onLaunch: (AppEntry, View?) -> Unit,
     private val onSaveConfig: (KeelConfig) -> Unit,
     private val homeContent: View? = null,
 ) {
@@ -82,6 +82,12 @@ class HomeDrawerController(
 
     fun bind() {
         grid.layoutManager = GridLayoutManager(activity, 4); grid.adapter = adapter
+        grid.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(rv: RecyclerView, newState: Int) {
+                if (newState != RecyclerView.SCROLL_STATE_IDLE || config.reducedMotion) return
+                for (i in 0 until minOf(rv.childCount, 12)) SpringPhysics.drawerItemSettle(rv.getChildAt(i), false, 4f)
+            }
+        })
         clearSearch.setOnClickListener { HapticEngine.tap(it, config.hapticEnabled); search.setText("") }
         overflowBtn.setOnClickListener { showOverflowMenu(it) }
         webSearchCard.setOnClickListener { search.text.toString().trim().takeIf { q -> q.isNotEmpty() }?.let(::launchWebSearch) }
@@ -92,7 +98,7 @@ class HomeDrawerController(
         })
         search.setOnEditorActionListener { _, _, _ ->
             val q = search.text.toString().trim(); val first = shown.firstOrNull()
-            if (first != null) { recordSearchHistory(q); onLaunch(first) } else if (q.isNotEmpty()) launchWebSearch(q)
+            if (first != null) { recordSearchHistory(q); onLaunch(first, null) } else if (q.isNotEmpty()) launchWebSearch(q)
             true
         }
         grid.setOnTouchListener { _, ev ->
@@ -232,9 +238,8 @@ class HomeDrawerController(
                 background = if (active) GradientDrawable().apply { cornerRadius = 18 * d; setColor(palette.accent) }
                 else ThemeEngine.glassSurface(activity, palette, 18f, fillAlpha = 0x6A, strokeColor = palette.specularRim)
                 setOnClickListener {
-                    HapticEngine.tabSwitch(this, config.hapticEnabled)
-                    selectedCategory = tab; renderCategoryChips(palette); applyFilter()
-                    KeelAnimator.snapPop(this, config.reducedMotion)
+                    HapticEngine.tabSwitch(this, config.hapticEnabled); selectedCategory = tab; renderCategoryChips(palette); applyFilter()
+                    KeelAnimator.snapPop(this, config.reducedMotion); grid.post { KeelAnimator.staggerChildren(grid, config.reducedMotion, 12L, 12) }
                 }
             }
             categoryChips.addView(tv, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (7 * d).toInt() })
