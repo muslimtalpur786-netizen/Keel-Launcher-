@@ -50,7 +50,7 @@ class HomePagerAdapter(
         notifyDataSetChanged()
     }
 
-    class PageVH(val container: LinearLayout) : RecyclerView.ViewHolder(container)
+    class PageVH(val container: LinearLayout, itemView: View) : RecyclerView.ViewHolder(itemView)
 
     override fun getItemCount(): Int = pages.size
 
@@ -62,7 +62,7 @@ class HomePagerAdapter(
         val box = LinearLayout(parent.context).apply {
             orientation = LinearLayout.VERTICAL; layoutParams = FrameLayout.LayoutParams(-1, -2)
         }
-        scroll.addView(box); return PageVH(box)
+        scroll.addView(box); return PageVH(box, scroll)
     }
 
     override fun onBindViewHolder(holder: PageVH, position: Int) {

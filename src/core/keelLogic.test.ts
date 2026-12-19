@@ -289,6 +289,7 @@ test('generated Android project fixes all uploaded typos and includes Shizuku & 
   assert.ok(pagerAdapter.includes('class PageVH(val container: LinearLayout, itemView: View) : RecyclerView.ViewHolder(itemView)'));
   assert.ok(pagerAdapter.includes('return PageVH(box, scroll)'));
   assert.ok(!pagerAdapter.includes('return PageVH(box)'));
+  assert.ok(byPath.has('app/src/test/java/dev/keel/launcher/home/HomeDragHelperTest.kt'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/home/HomeDockRenderer.kt'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/home/HomeWorkspaceDialogs.kt'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/home/GestureEngine.kt'));
@@ -300,6 +301,8 @@ test('generated Android project fixes all uploaded typos and includes Shizuku & 
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/settings/SettingsFormat.kt'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/settings/M3SwitchView.kt'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/home/HomeDragHelper.kt'));
+  const dragHelper = byPath.get('app/src/main/java/dev/keel/launcher/home/HomeDragHelper.kt') ?? '';
+  assert.ok(dragHelper.includes('if (pkg !in folder.packages && folder.packages.size >= FolderStore.MAX_FOLDER_ITEMS) return config'));
   assert.ok(byPath.has('app/src/test/java/dev/keel/launcher/core/anim/SpringPhysicsTest.kt'));
   assert.ok(byPath.has('app/src/test/java/dev/keel/launcher/core/settings/SettingsFormatTest.kt'));
   assert.ok((byPath.get('app/build.gradle.kts') ?? '').includes('compileSdk = 36'));
