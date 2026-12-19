@@ -1,23 +1,24 @@
 package dev.keel.launcher.core.anim
 
 import android.animation.TimeInterpolator
-import android.view.HapticFeedbackConstants
 import android.view.View
+import dev.keel.launcher.core.haptics.HapticEngine
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.sign
 import kotlin.math.sqrt
 
 /**
- * Pure analytical damped spring interpolator & haptic helpers (60–120fps Choreographer friendly).
- * Mirrors Compose spring(dampingRatio, stiffness) without adding extra Gradle dependencies.
+ * Motion & Spring Physics Engine (60–120fps Choreographer friendly).
+ * Pure analytical damped spring interpolators, 1:1 finger-tracking drawer math,
+ * elastic overscroll bounce, and icon press/release spring animations.
  */
 object SpringPhysics {
     fun interpolator(dampingRatio: Float = 0.78f, stiffness: Float = 380f): TimeInterpolator {
         val zeta = dampingRatio.coerceIn(0.25f, 1.0f).toDouble()
         val omegaN = sqrt(stiffness.coerceIn(40f, 1500f).toDouble()) / 12.0
-        return TimeInterpolator { input ->
-            sample(input, zeta, omegaN)
-        }
+        return TimeInterpolator { input -> sample(input, zeta, omegaN) }
     }
 
     /** Pure math sampler exposed for JVM unit testing. */
@@ -37,8 +38,22 @@ object SpringPhysics {
         }
     }
 
+    /** Elastic rubber-band curve for home page overscroll pull (pure math for JVM tests). */
+    fun dampOverscroll(rawDelta: Float, maxPullPx: Float = 110f): Float {
+        if (maxPullPx <= 0f || rawDelta == 0f) return 0f
+        val mag = abs(rawDelta)
+        val damped = (maxPullPx * (1f - exp((-mag / maxPullPx).toDouble()))).toFloat()
+        return damped * sign(rawDelta)
+    }
+
+    /** Maps vertical drag translation into normalized open fraction [0..1] for 1:1 drawer tracking. */
+    fun drawerOpenFraction(translationY: Float, drawerHeight: Float): Float {
+        if (drawerHeight <= 1f) return 1f
+        return (1f - (translationY / drawerHeight)).coerceIn(0f, 1f)
+    }
+
     val SNAPPY: TimeInterpolator get() = interpolator(dampingRatio = 0.82f, stiffness = 420f)
-    val BOUNCY: TimeInterpolator get() = interpolator(dampingRatio = 0.62f, stiffness = 360f)
+    val BOUNCY: TimeInterpolator get() = interpolator(dampingRatio = 0.60f, stiffness = 360f)
     val GENTLE: TimeInterpolator get() = interpolator(dampingRatio = 0.90f, stiffness = 280f)
     val DISMISS: TimeInterpolator get() = interpolator(dampingRatio = 1.0f, stiffness = 500f)
 
@@ -48,25 +63,45 @@ object SpringPhysics {
             return
         }
         icon.animate().cancel()
-        icon.animate().scaleX(0.90f).scaleY(0.90f).setDuration(55).withEndAction {
-            icon.animate().scaleX(1f).scaleY(1f).setDuration(220).setInterpolator(BOUNCY).start()
+        icon.animate().scaleX(0.89f).scaleY(0.89f).setDuration(55).withEndAction {
+            icon.animate().scaleX(1f).scaleY(1f).setDuration(230).setInterpolator(BOUNCY).start()
             onDone()
         }.start()
     }
 
-    fun hapticClick(view: View, enabled: Boolean) {
-        if (enabled) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+    fun pressScale(view: View, reducedMotion: Boolean) {
+        if (reducedMotion) return
+        view.animate().cancel()
+        view.animate().scaleX(0.92f).scaleY(0.92f).setDuration(90).setInterpolator(SNAPPY).start()
     }
 
-    fun hapticSnap(view: View, enabled: Boolean) {
-        if (enabled) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+    fun releaseScale(view: View, reducedMotion: Boolean) {
+        if (reducedMotion) {
+            view.scaleX = 1f; view.scaleY = 1f
+            return
+        }
+        view.animate().cancel()
+        view.animate().scaleX(1f).scaleY(1f).setDuration(220).setInterpolator(BOUNCY).start()
     }
 
-    fun hapticLong(view: View, enabled: Boolean) {
-        if (enabled) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+    fun springBackX(view: View, reducedMotion: Boolean) {
+        if (reducedMotion) {
+            view.translationX = 0f
+            return
+        }
+        view.animate().translationX(0f).setDuration(300).setInterpolator(BOUNCY).start()
     }
 
-    fun hapticConfirm(view: View, enabled: Boolean) {
-        if (enabled) view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+    fun springBackY(view: View, reducedMotion: Boolean) {
+        if (reducedMotion) {
+            view.translationY = 0f
+            return
+        }
+        view.animate().translationY(0f).setDuration(280).setInterpolator(BOUNCY).start()
     }
+
+    fun hapticClick(view: View, enabled: Boolean) = HapticEngine.tabSwitch(view, enabled)
+    fun hapticSnap(view: View, enabled: Boolean) = HapticEngine.gridSnap(view, enabled)
+    fun hapticLong(view: View, enabled: Boolean) = HapticEngine.longPress(view, enabled)
+    fun hapticConfirm(view: View, enabled: Boolean) = HapticEngine.folderCreated(view, enabled)
 }

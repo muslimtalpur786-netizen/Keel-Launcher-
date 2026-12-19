@@ -44,6 +44,18 @@
             android:textColor="@color/keel_ink"
             android:textStyle="bold" />
 
+        <Button
+            android:id="@+id/btnApplyAllFixes"
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_btn_outline"
+            android:text="Apply all Shizuku fixes"
+            android:textAllCaps="false"
+            android:textColor="@color/keel_text"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
         <LinearLayout
             android:id="@+id/troubleshootList"
             android:layout_width="match_parent"

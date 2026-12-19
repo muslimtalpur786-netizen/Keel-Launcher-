@@ -1,24 +1,32 @@
 package dev.keel.launcher.home
 
 import android.app.Activity
+import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.view.DragEvent
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.keel.launcher.core.anim.SpringPhysics
+import dev.keel.launcher.core.haptics.HapticEngine
 import dev.keel.launcher.core.healer.IconShape
 import dev.keel.launcher.core.healer.KeelConfig
 import dev.keel.launcher.core.icons.IconPackEngine
 import dev.keel.launcher.core.theme.ThemeEngine
 import dev.keel.launcher.ui.IconShapeMask
 
-/** Renders unified frosted glass dock, matching search pills, and smooth page indicators. */
+/**
+ * Renders the unlocked Liquid Glass dock (drag any app in or out, pill vs. edge-to-edge, hide completely),
+ * matching search pills, and spring-animated page indicators.
+ */
 object HomeDockRenderer {
     fun styleSearchBar(activity: Activity, view: View, config: KeelConfig) {
         val palette = ThemeEngine.resolve(activity, config)
-        val radius = config.dockRadiusDp.coerceIn(14, 32).toFloat()
+        val radius = config.dockRadiusDp.coerceIn(0, 36).toFloat()
         view.background = ThemeEngine.glassPillBackground(activity, config, palette, radius)
         view.elevation = 6f * activity.resources.displayMetrics.density
     }
@@ -31,22 +39,75 @@ object HomeDockRenderer {
         currentPage: Int,
         onLaunch: (AppEntry) -> Unit,
         onPickIcon: (String) -> Unit,
+        onCustomizeApp: (AppEntry, Int) -> Unit,
         onSave: (KeelConfig) -> Unit,
     ) {
         dock.removeAllViews()
         val d = activity.resources.displayMetrics.density
         val palette = ThemeEngine.resolve(activity, config)
         dock.visibility = if (config.dockEnabled) View.VISIBLE else View.GONE
-        dock.layoutParams = dock.layoutParams.apply { height = (config.dockHeightDp.coerceIn(58, 108) * d).toInt() }
-        val p = (config.dockPaddingDp.coerceIn(4, 20) * d).toInt()
+        val lp = dock.layoutParams as? ViewGroup.MarginLayoutParams
+        if (lp != null) {
+            lp.height = (config.dockHeightDp.coerceIn(58, 108) * d).toInt()
+            val side = if (config.dockEdgeToEdge) 0 else 0
+            lp.marginStart = side
+            lp.marginEnd = side
+            dock.layoutParams = lp
+        }
+        val p = (config.dockPaddingDp.coerceIn(2, 24) * d).toInt()
         dock.setPadding(p, p / 2, p, p / 2)
         dock.background = if (config.showDockBg) ThemeEngine.dockBackground(activity, config, palette) else null
-        dock.elevation = if (config.showDockBg && config.dockStyle != "TRANSPARENT") 6f * d else 0f
+        dock.elevation = if (config.showDockBg && config.dockStyle != "TRANSPARENT") 8f * d else 0f
+
+        // Accept apps dragged straight into the dock from Home or App Drawer.
+        dock.setOnDragListener { _, ev ->
+            when (ev.action) {
+                DragEvent.ACTION_DRAG_STARTED -> true
+                DragEvent.ACTION_DRAG_ENTERED -> {
+                    HapticEngine.tabSwitch(dock, config.hapticEnabled)
+                    dock.background = ThemeEngine.glassSurface(
+                        ctx = activity,
+                        palette = palette,
+                        radiusDp = config.dockRadiusDp.coerceIn(0, 36).toFloat(),
+                        tintRgb = palette.accent and 0xFFFFFF,
+                        fillAlpha = 0x55,
+                        strokeColor = palette.accent,
+                        edgeToEdge = config.dockEdgeToEdge,
+                    )
+                    true
+                }
+                DragEvent.ACTION_DRAG_EXITED, DragEvent.ACTION_DRAG_ENDED -> {
+                    dock.background = if (config.showDockBg) ThemeEngine.dockBackground(activity, config, palette) else null
+                    true
+                }
+                DragEvent.ACTION_DROP -> {
+                    HomeDragHelper.markMoved()
+                    dock.background = if (config.showDockBg) ThemeEngine.dockBackground(activity, config, palette) else null
+                    val (pkg, srcTag) = HomeDragHelper.parseDrag(ev) ?: return@setOnDragListener false
+                    onSave(HomeDragHelper.pinToDock(config, pkg, srcTag))
+                    HapticEngine.gridSnap(dock, config.hapticEnabled)
+                    true
+                }
+                else -> false
+            }
+        }
 
         val byPkg = allApps.associateBy { it.pkg }
         val shape = IconShape.entries.firstOrNull { it.name == config.iconShape } ?: IconShape.SQUIRCLE
-        val sz = (config.dockIconSizeDp.coerceIn(34, 60) * d).toInt()
-        config.dock.filter { it !in config.hiddenPkgs }.take(config.dockCols).mapNotNull { byPkg[it] }.forEach { app ->
+        val sz = (config.dockIconSizeDp.coerceIn(32, 62) * d).toInt()
+        val pinned = config.dock.filter { it !in config.hiddenPkgs }.take(config.dockCols).mapNotNull { byPkg[it] }
+
+        if (pinned.isEmpty()) {
+            dock.addView(TextView(activity).apply {
+                text = "Drag apps here to pin to dock"
+                textSize = 12f
+                setTextColor(ThemeEngine.withAlpha(Color.WHITE, 0x88))
+                gravity = Gravity.CENTER
+            })
+            return
+        }
+
+        pinned.forEach { app ->
             val icon = ImageView(activity).apply {
                 setImageDrawable(IconPackEngine.resolve(activity, app.pkg, app.component.flattenToShortString(), config.iconPackPkg, app.icon))
                 IconShapeMask.apply(this, shape)
@@ -55,13 +116,26 @@ object HomeDockRenderer {
             val col = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
+                setOnTouchListener { _, ev ->
+                    when (ev.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> SpringPhysics.pressScale(icon, config.reducedMotion)
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> SpringPhysics.releaseScale(icon, config.reducedMotion)
+                    }
+                    false
+                }
                 setOnClickListener {
-                    SpringPhysics.hapticClick(this, config.hapticEnabled)
+                    HapticEngine.tap(this, config.hapticEnabled)
                     SpringPhysics.tapPop(icon, config.reducedMotion) { onLaunch(app) }
                 }
-                setOnLongClickListener {
-                    SpringPhysics.hapticLong(this, config.hapticEnabled)
-                    AppCustomizeDialog.show(activity, app, config, currentPage, onPickIcon, onSave)
+                setOnLongClickListener { v ->
+                    HapticEngine.longPress(v, config.hapticEnabled)
+                    if (config.workspaceLocked) {
+                        QuickActionBubble.show(activity, v, app, config, currentPage, true, onPickIcon, onCustomizeApp, onSave)
+                    } else {
+                        HomeDragHelper.startAppDrag(v, icon, app.pkg, HomeDragHelper.SRC_DOCK) {
+                            QuickActionBubble.show(activity, v, app, config, currentPage, true, onPickIcon, onCustomizeApp, onSave)
+                        }
+                    }
                     true
                 }
             }
@@ -102,7 +176,7 @@ object HomeDockRenderer {
                     setColor(if (active) palette.accent else 0x55FFFFFF)
                 }
                 setOnClickListener {
-                    SpringPhysics.hapticClick(this, config.hapticEnabled)
+                    HapticEngine.tabSwitch(this, config.hapticEnabled)
                     onSelectPage(i)
                 }
             }

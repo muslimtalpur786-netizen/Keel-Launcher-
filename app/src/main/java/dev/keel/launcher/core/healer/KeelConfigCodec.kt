@@ -27,6 +27,7 @@ object KeelConfigCodec {
             .put("gridCols", c.gridCols.coerceIn(4, 6))
             .put("gridRows", c.gridRows.coerceIn(4, 6))
             .put("homeMarginDp", c.homeMarginDp.coerceIn(4, 28))
+            .put("homeIconPaddingDp", c.homeIconPaddingDp.coerceIn(2, 20))
             .put("iconSizeDp", c.iconSizeDp.coerceIn(36, 72))
             .put("labelSizeSp", c.labelSizeSp.coerceIn(9, 16))
             .put("showLabels", c.showLabels)
@@ -46,12 +47,13 @@ object KeelConfigCodec {
             .put("dockPaddingDp", c.dockPaddingDp.coerceIn(2, 20))
             .put("dockIconSizeDp", c.dockIconSizeDp.coerceIn(32, 60))
             .put("dockStyle", c.dockStyle)
+            .put("dockEdgeToEdge", c.dockEdgeToEdge)
             .put("showDockBg", c.showDockBg)
             .put("dockShowLabels", c.dockShowLabels)
             .put("drawerCols", c.drawerCols.coerceIn(4, 6))
             .put("drawerSort", c.drawerSort)
             .put("drawerAnim", c.drawerAnim)
-            .put("drawerAlpha", c.drawerAlpha.coerceIn(55, 100))
+            .put("drawerAlpha", c.drawerAlpha.coerceIn(35, 100))
             .put("blurAmount", c.blurAmount.coerceIn(0, 32))
             .put("showDrawerCategories", c.showDrawerCategories)
             .put("showDrawerRecent", c.showDrawerRecent)
@@ -132,6 +134,7 @@ object KeelConfigCodec {
                 gridCols = o.optInt("gridCols", 4).coerceIn(4, 6),
                 gridRows = o.optInt("gridRows", 5).coerceIn(4, 6),
                 homeMarginDp = o.optInt("homeMarginDp", 14).coerceIn(4, 28),
+                homeIconPaddingDp = o.optInt("homeIconPaddingDp", 8).coerceIn(2, 20),
                 iconSizeDp = o.optInt("iconSizeDp", 52).coerceIn(36, 72),
                 labelSizeSp = o.optInt("labelSizeSp", 12).coerceIn(9, 16),
                 showLabels = o.optBoolean("showLabels", true),
@@ -151,12 +154,13 @@ object KeelConfigCodec {
                 dockPaddingDp = o.optInt("dockPaddingDp", 8).coerceIn(2, 20),
                 dockIconSizeDp = o.optInt("dockIconSizeDp", 46).coerceIn(32, 60),
                 dockStyle = enumOr(o, "dockStyle", "FROSTED", DockStyle.entries.map { it.name }),
+                dockEdgeToEdge = o.optBoolean("dockEdgeToEdge", false),
                 showDockBg = o.optBoolean("showDockBg", true),
                 dockShowLabels = o.optBoolean("dockShowLabels", false),
                 drawerCols = o.optInt("drawerCols", 4).coerceIn(4, 6),
                 drawerSort = sortRaw.takeIf { s -> s in DrawerSort.entries.map { it.name } } ?: "ALPHA",
                 drawerAnim = enumOr(o, "drawerAnim", "SLIDE", DrawerAnim.entries.map { it.name }),
-                drawerAlpha = o.optInt("drawerAlpha", 96).coerceIn(55, 100),
+                drawerAlpha = o.optInt("drawerAlpha", 68).coerceIn(35, 100),
                 blurAmount = o.optInt("blurAmount", 18).coerceIn(0, 32),
                 showDrawerCategories = o.optBoolean("showDrawerCategories", true),
                 showDrawerRecent = o.optBoolean("showDrawerRecent", true),

@@ -3,6 +3,7 @@ package dev.keel.launcher.home
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -11,6 +12,8 @@ import android.widget.TextView
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import dev.keel.launcher.R
+import dev.keel.launcher.core.anim.SpringPhysics
+import dev.keel.launcher.core.haptics.HapticEngine
 import dev.keel.launcher.core.healer.IconShape
 import dev.keel.launcher.core.healer.KeelConfig
 import dev.keel.launcher.core.icons.IconPackEngine
@@ -117,12 +120,19 @@ class AppAdapter(
         }
 
         holder.itemView.contentDescription = holder.label.text
+        holder.itemView.setOnTouchListener { _, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> SpringPhysics.pressScale(holder.icon, cfg.reducedMotion)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> SpringPhysics.releaseScale(holder.icon, cfg.reducedMotion)
+            }
+            false
+        }
         holder.itemView.setOnClickListener {
-            dev.keel.launcher.core.anim.SpringPhysics.hapticClick(it, cfg.hapticEnabled)
-            dev.keel.launcher.core.anim.SpringPhysics.tapPop(holder.icon, cfg.reducedMotion) { onClick(app) }
+            HapticEngine.tap(it, cfg.hapticEnabled)
+            SpringPhysics.tapPop(holder.icon, cfg.reducedMotion) { onClick(app) }
         }
         holder.itemView.setOnLongClickListener {
-            dev.keel.launcher.core.anim.SpringPhysics.hapticLong(it, cfg.hapticEnabled)
+            HapticEngine.longPress(it, cfg.hapticEnabled)
             onLongClick(it, app)
             true
         }

@@ -16,16 +16,21 @@ import dev.keel.launcher.R
 import dev.keel.launcher.core.compat.DeviceProfile
 import dev.keel.launcher.core.compat.NavigationDiagnostics
 import dev.keel.launcher.core.health.TroubleshootDetector
+import dev.keel.launcher.core.health.TroubleshootItem
 import dev.keel.launcher.core.shizuku.ShizukuBridge
 import dev.keel.launcher.core.shizuku.ShizukuConnectionPrompt
 import dev.keel.launcher.core.shizuku.ShizukuExecutor
 import dev.keel.launcher.core.shizuku.ShizukuStatus
 import dev.keel.launcher.core.shizuku.ShizukuStatusMonitor
+import java.util.concurrent.Executors
 
-/** Dedicated troubleshooting dashboard with honest navigation diagnostics & Shizuku fix cards. */
+/** Dedicated troubleshooting dashboard with honest navigation diagnostics & background-safe Shizuku fix cards. */
 class TroubleshootActivity : Activity() {
     private val profile by lazy { DeviceProfile.detect() }
     private lateinit var monitor: ShizukuStatusMonitor
+    private val executor = Executors.newSingleThreadExecutor()
+    private var lastItems: List<TroubleshootItem> = emptyList()
+    private var busy = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,6 +57,32 @@ class TroubleshootActivity : Activity() {
             }
             render()
         }
+
+        findViewById<Button>(R.id.btnApplyAllFixes).setOnClickListener {
+            if (busy || lastItems.isEmpty()) return@setOnClickListener
+            if (ShizukuConnectionPrompt.showIfNeeded(this, monitor)) return@setOnClickListener
+            val btn = it as Button
+            val toRun = lastItems.map { item -> item.commandId }
+            busy = true
+            btn.isEnabled = false
+            btn.text = "Applying ${toRun.size} fixes…"
+            executor.execute {
+                val summary = ShizukuBridge.runBatch(toRun, packageName)
+                runOnUiThread {
+                    if (isDestroyed || isFinishing) return@runOnUiThread
+                    busy = false
+                    btn.isEnabled = true
+                    btn.text = "Apply all Shizuku fixes"
+                    val msg = if (summary.timedOut > 0) {
+                        "Applied ${summary.succeeded}/${summary.total} (${summary.timedOut} timed out safely)."
+                    } else {
+                        "Applied ${summary.succeeded}/${summary.total} Shizuku fixes."
+                    }
+                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                    render()
+                }
+            }
+        }
     }
 
     override fun onStart() {
@@ -62,6 +93,11 @@ class TroubleshootActivity : Activity() {
     override fun onStop() {
         monitor.stop()
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        executor.shutdownNow()
+        super.onDestroy()
     }
 
     private fun render() {
@@ -82,9 +118,13 @@ class TroubleshootActivity : Activity() {
         val listeners = Settings.Secure.getString(contentResolver, "enabled_notification_listeners").orEmpty()
         val badgesDisabled = !listeners.contains(packageName)
 
+        lastItems = TroubleshootDetector.detect(profile, animOff, badgesDisabled, batteryRestricted)
+        val allBtn = findViewById<Button>(R.id.btnApplyAllFixes)
+        allBtn.visibility = if (lastItems.isNotEmpty()) View.VISIBLE else View.GONE
+
         val list = findViewById<LinearLayout>(R.id.troubleshootList)
         list.removeAllViews()
-        TroubleshootDetector.detect(profile, animOff, badgesDisabled, batteryRestricted).forEach { item ->
+        lastItems.forEach { item ->
             val row = layoutInflater.inflate(R.layout.item_check, list, false)
             row.findViewById<TextView>(R.id.checkTitle).text = item.title
             row.findViewById<TextView>(R.id.checkStatus).text = "Fixable"
@@ -93,9 +133,16 @@ class TroubleshootActivity : Activity() {
             fixBtn.visibility = View.VISIBLE
             fixBtn.setOnClickListener {
                 if (ShizukuConnectionPrompt.showIfNeeded(this, monitor)) return@setOnClickListener
-                val res = ShizukuExecutor.execute(item.commandId, packageName)
-                Toast.makeText(this, res.output, Toast.LENGTH_SHORT).show()
-                render()
+                fixBtn.isEnabled = false
+                executor.execute {
+                    val res = ShizukuExecutor.execute(item.commandId, packageName)
+                    runOnUiThread {
+                        if (isDestroyed || isFinishing) return@runOnUiThread
+                        fixBtn.isEnabled = true
+                        Toast.makeText(this, res.output, Toast.LENGTH_SHORT).show()
+                        render()
+                    }
+                }
             }
             list.addView(row)
         }

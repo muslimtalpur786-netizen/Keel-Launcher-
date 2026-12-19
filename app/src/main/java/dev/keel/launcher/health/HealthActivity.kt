@@ -26,11 +26,14 @@ import dev.keel.launcher.core.shizuku.ShizukuBridge
 import dev.keel.launcher.core.shizuku.ShizukuStatus
 import dev.keel.launcher.home.HomeActivity
 import dev.keel.launcher.settings.KeelSettingsActivity
+import java.util.concurrent.Executors
 
-/** Styled health, setup, navigation diagnostic & quick-action hub. */
+/** Styled health, setup, navigation diagnostic & quick-action hub with async Shizuku execution. */
 class HealthActivity : Activity() {
     private val profile by lazy { DeviceProfile.detect() }
     private val guard get() = (application as KeelApp).crashGuard
+    private val executor = Executors.newSingleThreadExecutor()
+    private var busy = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -84,13 +87,33 @@ class HealthActivity : Activity() {
         render()
     }
 
+    override fun onDestroy() {
+        executor.shutdownNow()
+        super.onDestroy()
+    }
+
     private fun applyAllShizukuFixes() {
-        var applied = 0
-        OemFixCatalog.forFamily(profile.family).forEach { rule ->
-            if (ShizukuBridge.run(rule.commandId, packageName).ok) applied += 1
+        if (busy) return
+        val ids = OemFixCatalog.forFamily(profile.family).map { it.commandId }
+        val btn = findViewById<Button>(R.id.setDefault)
+        busy = true
+        btn.isEnabled = false
+        btn.text = "Applying ${ids.size} Shizuku fixes…"
+        executor.execute {
+            val summary = ShizukuBridge.runBatch(ids, packageName)
+            runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                busy = false
+                btn.isEnabled = true
+                val msg = if (summary.timedOut > 0) {
+                    "Applied ${summary.succeeded}/${summary.total} fixes (${summary.timedOut} timed out safely)."
+                } else {
+                    "Applied ${summary.succeeded}/${summary.total} Shizuku fixes."
+                }
+                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                render()
+            }
         }
-        Toast.makeText(this, "Applied $applied Shizuku fixes.", Toast.LENGTH_SHORT).show()
-        render()
     }
 
     private fun render() {
@@ -101,10 +124,12 @@ class HealthActivity : Activity() {
         safeInfo.text = if (safe) "Safe mode is ON.\n${guard.lastCrash ?: ""}" else ""
         findViewById<Button>(R.id.exitSafe).visibility = if (safe) View.VISIBLE else View.GONE
 
-        findViewById<Button>(R.id.setDefault).text = when (ShizukuBridge.status()) {
-            ShizukuStatus.READY -> getString(R.string.btn_apply_shizuku)
-            ShizukuStatus.NEEDS_PERMISSION -> getString(R.string.btn_grant_shizuku)
-            ShizukuStatus.NOT_RUNNING -> getString(R.string.btn_set_default)
+        if (!busy) {
+            findViewById<Button>(R.id.setDefault).text = when (ShizukuBridge.status()) {
+                ShizukuStatus.READY -> getString(R.string.btn_apply_shizuku)
+                ShizukuStatus.NEEDS_PERMISSION -> getString(R.string.btn_grant_shizuku)
+                ShizukuStatus.NOT_RUNNING -> getString(R.string.btn_set_default)
+            }
         }
 
         val list = findViewById<LinearLayout>(R.id.list)
@@ -130,9 +155,16 @@ class HealthActivity : Activity() {
             fix.setOnClickListener {
                 val cmd = check.shizukuCommand
                 if (cmd != null && ShizukuBridge.status() == ShizukuStatus.READY) {
-                    val res = ShizukuBridge.run(cmd, packageName)
-                    Toast.makeText(this, res.output, Toast.LENGTH_SHORT).show()
-                    render()
+                    fix.isEnabled = false
+                    executor.execute {
+                        val res = ShizukuBridge.run(cmd, packageName)
+                        runOnUiThread {
+                            if (isDestroyed || isFinishing) return@runOnUiThread
+                            fix.isEnabled = true
+                            Toast.makeText(this, res.output, Toast.LENGTH_SHORT).show()
+                            render()
+                        }
+                    }
                 } else if (!HealthChecks.startFirstWorking(this, check.fixIntents)) {
                     Toast.makeText(this, "Open this setting manually", Toast.LENGTH_SHORT).show()
                 }
