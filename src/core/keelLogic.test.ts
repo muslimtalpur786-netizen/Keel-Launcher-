@@ -285,6 +285,10 @@ test('generated Android project fixes all uploaded typos and includes Shizuku & 
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/healer/KeelConfigCodec.kt'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/widgets/WidgetPlacement.kt'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/home/HomePagerAdapter.kt'));
+  const pagerAdapter = byPath.get('app/src/main/java/dev/keel/launcher/home/HomePagerAdapter.kt') ?? '';
+  assert.ok(pagerAdapter.includes('class PageVH(val container: LinearLayout, itemView: View) : RecyclerView.ViewHolder(itemView)'));
+  assert.ok(pagerAdapter.includes('return PageVH(box, scroll)'));
+  assert.ok(!pagerAdapter.includes('return PageVH(box)'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/home/HomeDockRenderer.kt'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/home/HomeWorkspaceDialogs.kt'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/home/GestureEngine.kt'));
