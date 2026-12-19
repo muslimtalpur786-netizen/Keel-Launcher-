@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Keel" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/keel_ink</item>
+        <item name="android:statusBarColor">@color/transparent</item>
+        <item name="android:navigationBarColor">@color/transparent</item>
+    </style>
+
+    <style name="Theme.Keel.Home" parent="android:Theme.DeviceDefault.Wallpaper.NoTitleBar">
+        <item name="android:statusBarColor">@color/transparent</item>
+        <item name="android:navigationBarColor">@color/transparent</item>
+    </style>
+</resources>

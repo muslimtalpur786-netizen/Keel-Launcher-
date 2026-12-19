@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="keel_indigo">#1F2A5A</color>
+    <color name="keel_ink">#0B0F1A</color>
+    <color name="keel_card">#131A2C</color>
+    <color name="keel_border">#283452</color>
+    <color name="keel_amber">#FFB84D</color>
+    <color name="keel_green">#34D399</color>
+    <color name="keel_red">#F87171</color>
+    <color name="keel_drawer">#F50B0F1A</color>
+    <color name="keel_drawer_amoled">#FF000000</color>
+    <color name="keel_drawer_frosted">#EB111728</color>
+    <color name="keel_text">#FFFFFF</color>
+    <color name="keel_text_dim">#B8C4DC</color>
+    <color name="transparent">#00000000</color>
+</resources>

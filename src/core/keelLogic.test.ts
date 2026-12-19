@@ -243,6 +243,9 @@ test('generated Android project fixes all uploaded typos and includes Shizuku & 
   assert.ok(buildYml.includes('softprops/action-gh-release@v2'));
   assert.ok(buildYml.includes('contents: write'));
   assert.ok(buildYml.includes('${{ github.run_number }}'));
+  assert.ok(buildYml.includes('KeelLauncher-debug.apk'));
+  assert.ok(buildYml.includes("refs/heads/master"));
+  assert.ok((byPath.get('app/build.gradle.kts') ?? '').includes('org.json:json:20240303'));
   assert.ok(strings.includes('home_settings_title'));
   assert.ok(strings.includes('keel_settings_title'));
 

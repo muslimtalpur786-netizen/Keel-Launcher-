@@ -159,19 +159,21 @@ jobs:
           gradle-version: "8.9"
       - name: Test and build debug APK
         run: gradle --no-daemon testDebugUnitTest assembleDebug
+      - name: Copy APK with clear release filename
+        run: cp app/build/outputs/apk/debug/app-debug.apk KeelLauncher-debug.apk
       - uses: actions/upload-artifact@v4
         with:
           name: keel-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: KeelLauncher-debug.apk
       - name: Update single-repo Latest Release APK
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+        if: (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')) || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
           name: "Keel Launcher 2.0.0-keel (build \${{ github.run_number }})"
-          body: "Direct APK build from commit \${{ github.sha }}. Download app-debug.apk and install over your existing Keel Launcher."
+          body: "Direct APK build from commit \${{ github.sha }}. Download KeelLauncher-debug.apk and install over your existing Keel Launcher."
           make_latest: "true"
-          files: app/build/outputs/apk/debug/*.apk
+          files: KeelLauncher-debug.apk
 `;
 
 const ROOT_GRADLE = `plugins {
@@ -224,7 +226,7 @@ A small, stable, self-healing Android launcher built to handle restricted OEM ph
 ## Get the APK (no Android Studio needed)
 1. Connect or push this folder to your single GitHub repo (__KEEL_REPO_LABEL__).
 2. On every push to \`main\`, GitHub Actions tests the code, builds the APK, and updates the single **Latest** release (__KEEL_RELEASES_URL__).
-3. Download \`app-debug.apk\` and install it over your existing Keel app (allow "Install unknown apps").
+3. Download \`KeelLauncher-debug.apk\` and install it over your existing Keel app (allow "Install unknown apps").
 4. In **Keel > Settings > Updates (GitHub Repo)**, enter \`owner/repo\` once (pre-filled if configured before export) and tap **Check for updates** anytime.
 5. Open **Keel**, tap **Set Keel as home app**, and walk through **Health & help**. Optional: start **Shizuku** (Wireless Debugging or ADB) and tap **Grant Shizuku** for one-tap fixes with rollback support.
 
@@ -341,6 +343,7 @@ dependencies {
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }
 `;
 

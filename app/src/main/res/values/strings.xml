@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Keel</string>
+    <string name="hint_swipe_up">Swipe up for all apps</string>
+    <string name="search_hint">Search apps or calculate (e.g. 24*15)</string>
+    <string name="safe_banner">Safe mode: Keel crashed repeatedly, so defaults are loaded. Tap to recover.</string>
+    <string name="health_title">Keel health &amp; help</string>
+    <string name="btn_set_default">Set Keel as home app</string>
+    <string name="btn_grant_shizuku">Grant Shizuku permission</string>
+    <string name="btn_apply_shizuku">Apply all Shizuku fixes</string>
+    <string name="btn_copy_report">Copy debug report</string>
+    <string name="troubleshoot_title">OEM troubleshooting</string>
+    <string name="home_settings_title">Home settings</string>
+    <string name="keel_settings_title">Keel settings</string>
+    <string name="btn_exit_safe">Exit safe mode</string>
+    <string name="btn_fix">Fix</string>
+    <string name="btn_open_home">Open Keel Home</string>
+</resources>

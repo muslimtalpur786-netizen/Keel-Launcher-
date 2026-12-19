@@ -1,0 +1,267 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_home_scrim">
+
+    <LinearLayout
+        android:id="@+id/homeContent"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <dev.keel.launcher.ui.AtAGlanceView
+                android:id="@+id/atAGlance"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1" />
+
+            <Button
+                android:id="@+id/btnQuickHealth"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_btn_outline"
+                android:minWidth="0dp"
+                android:paddingHorizontal="12dp"
+                android:text="Health"
+                android:textAllCaps="false"
+                android:textColor="@color/keel_text"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btnQuickSettings"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:background="@drawable/bg_btn_outline"
+                android:minWidth="0dp"
+                android:paddingHorizontal="12dp"
+                android:text="Settings"
+                android:textAllCaps="false"
+                android:textColor="@color/keel_amber"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <TextClock
+            android:id="@+id/clock"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:fontFamily="sans-serif-light"
+            android:format12Hr="h:mm"
+            android:format24Hr="HH:mm"
+            android:shadowColor="#B3000000"
+            android:shadowDy="2"
+            android:shadowRadius="8"
+            android:textColor="@color/keel_text"
+            android:textSize="54sp" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/homeGrid"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="12dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:overScrollMode="never" />
+
+        <TextView
+            android:id="@+id/qsbAbove"
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:layout_marginBottom="10dp"
+            android:background="@drawable/bg_search_pill"
+            android:gravity="center_vertical"
+            android:paddingHorizontal="18dp"
+            android:text="@string/search_hint"
+            android:textColor="@color/keel_text_dim"
+            android:textSize="14sp"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:layout_marginBottom="6dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnOpenDrawer"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:background="@color/transparent"
+                android:minHeight="0dp"
+                android:text="@string/hint_swipe_up"
+                android:textAllCaps="false"
+                android:textColor="@color/keel_text_dim"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/dock"
+            android:layout_width="match_parent"
+            android:layout_height="72dp"
+            android:layout_marginBottom="10dp"
+            android:background="@drawable/bg_dock_pill"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:paddingHorizontal="8dp" />
+
+        <TextView
+            android:id="@+id/qsbBelow"
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:background="@drawable/bg_search_pill"
+            android:gravity="center_vertical"
+            android:paddingHorizontal="18dp"
+            android:text="@string/search_hint"
+            android:textColor="@color/keel_text_dim"
+            android:textSize="14sp" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:id="@+id/drawer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/keel_drawer"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/drawerContent"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:paddingHorizontal="12dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_search_pill"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="14dp">
+
+                <EditText
+                    android:id="@+id/search"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@color/transparent"
+                    android:hint="@string/search_hint"
+                    android:imeOptions="actionGo"
+                    android:importantForAutofill="no"
+                    android:inputType="text"
+                    android:maxLines="1"
+                    android:textColor="@color/keel_text"
+                    android:textColorHint="@color/keel_text_dim"
+                    android:textSize="14sp" />
+
+                <Button
+                    android:id="@+id/clearSearch"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:background="@color/transparent"
+                    android:minWidth="0dp"
+                    android:text="X"
+                    android:textColor="@color/keel_text_dim"
+                    android:textSize="13sp"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnSort"
+                    android:layout_width="wrap_content"
+                    android:layout_height="34dp"
+                    android:layout_marginEnd="6dp"
+                    android:background="@drawable/bg_btn_outline"
+                    android:minWidth="0dp"
+                    android:paddingHorizontal="12dp"
+                    android:text="Sort: A-Z"
+                    android:textAllCaps="false"
+                    android:textColor="@color/keel_text"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/btnHidden"
+                    android:layout_width="wrap_content"
+                    android:layout_height="34dp"
+                    android:layout_marginEnd="6dp"
+                    android:background="@drawable/bg_btn_outline"
+                    android:minWidth="0dp"
+                    android:paddingHorizontal="12dp"
+                    android:text="Hidden"
+                    android:textAllCaps="false"
+                    android:textColor="@color/keel_text"
+                    android:textSize="12sp" />
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <Button
+                    android:id="@+id/btnDrawerSettings"
+                    android:layout_width="wrap_content"
+                    android:layout_height="34dp"
+                    android:background="@drawable/bg_btn_outline"
+                    android:minWidth="0dp"
+                    android:paddingHorizontal="12dp"
+                    android:text="Settings"
+                    android:textAllCaps="false"
+                    android:textColor="@color/keel_amber"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/calcResult"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_card"
+                android:padding="12dp"
+                android:textColor="@color/keel_amber"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/appGrid"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginTop="8dp"
+                android:layout_weight="1"
+                android:clipToPadding="false"
+                android:paddingBottom="28dp" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/safeBanner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:background="@color/keel_amber"
+        android:padding="12dp"
+        android:text="@string/safe_banner"
+        android:textColor="@color/keel_ink"
+        android:textSize="13sp"
+        android:visibility="gone" />
+</FrameLayout>
