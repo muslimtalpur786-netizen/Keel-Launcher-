@@ -624,6 +624,7 @@ jobs:
           languages: java-kotlin
           build-mode: manual
 
+      
       - name: Android tests, lint and APK build
         id: android-build
         if: env.NEXUS_MODE != 'plan'
@@ -631,10 +632,26 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          gradle --no-daemon --stacktrace testDebugUnitTest lintDebug assembleDebug > "$RUNNER_TEMP/android-build.log" 2>&1
-          result=$?
+          if gradle --no-daemon --stacktrace testDebugUnitTest lintDebug assembleDebug > "$RUNNER_TEMP/android-build.log" 2>&1; then
+            result=0
+          else
+            result=$?
+          fi
           cat "$RUNNER_TEMP/android-build.log"
           exit "$result"
+
+          
+      - name: Preserve Android build diagnostics
+        if: always() && env.NEXUS_MODE != 'plan'
+        uses: actions/upload-artifact@v6
+        with:
+          name: keel-android-build-diagnostics
+          path: |
+            ${{ runner.temp }}/android-build.log
+            ${{ runner.temp }}/android-retry.log
+          if-no-files-found: ignore
+          retention-days: 7
+
 
       - name: Web type-check and production build
         id: web-build
@@ -709,7 +726,7 @@ jobs:
           cat "$RUNNER_TEMP/web-retry.log"
           exit "$result"
 
-      - name: Analyze CodeQL results
+      -       - name: Analyze CodeQL results
         if: always() && steps.codeql-init.outcome == 'success'
         uses: github/codeql-action/analyze@v4
 
