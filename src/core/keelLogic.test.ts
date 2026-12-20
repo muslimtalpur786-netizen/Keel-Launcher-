@@ -304,7 +304,7 @@ test('generated Android project fixes all uploaded typos and includes Shizuku & 
   assert.ok(byPath.has('app/src/test/java/dev/keel/launcher/core/settings/SettingsFormatTest.kt'));
   assert.ok((byPath.get('app/build.gradle.kts') ?? '').includes('compileSdk = 36'));
   assert.ok((byPath.get('app/build.gradle.kts') ?? '').includes('targetSdk = 36'));
-  assert.ok((byPath.get('app/build.gradle.kts') ?? '').includes('versionName = "4.0.0-nexus"'));
+  assert.ok((byPath.get('app/build.gradle.kts') ?? '').includes('versionName = "5.0.0-omni"'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/mind/OneMind.kt'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/theme/ThemeTokens.kt'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/system/KeelAccessibilityService.kt'));
@@ -312,10 +312,20 @@ test('generated Android project fixes all uploaded typos and includes Shizuku & 
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/home/HomeCustomizationStudio.kt'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/home/StudioControls.kt'));
   assert.ok(byPath.has('app/src/main/res/xml/keel_accessibility_service.xml'));
-  assert.ok((byPath.get('app/build.gradle.kts') ?? '').includes('versionCode = 6'));
+  assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/shortcuts/AppShortcutEngine.kt'));
+  assert.ok((byPath.get('app/build.gradle.kts') ?? '').includes('versionCode = 7'));
   assert.ok((byPath.get('build.gradle.kts') ?? '').includes('version "8.13.0"'));
   assert.ok(buildYml.includes('gradle-version: "8.13"'));
-  assert.ok(buildYml.includes('4.0.0-nexus'));
+  assert.ok(buildYml.includes('5.0.0-omni'));
+  const badgeSvc = byPath.get('app/src/main/java/dev/keel/launcher/core/notifications/BadgeListenerService.kt') ?? '';
+  assert.ok(badgeSvc.includes('FLAG_GROUP_SUMMARY'));
+  assert.ok(badgeSvc.includes('onListenerDisconnected'));
+  assert.ok(quickSearch.includes('fun scoreMatch('));
+  const dockRenderer = byPath.get('app/src/main/java/dev/keel/launcher/home/HomeDockRenderer.kt') ?? '';
+  assert.ok(dockRenderer.includes('BadgeListenerService.unreadCount'));
+  const appRepo = byPath.get('app/src/main/java/dev/keel/launcher/home/AppRepository.kt') ?? '';
+  assert.ok(appRepo.includes('userProfiles'));
+  assert.ok(pagerAdapter.includes('updateAppWidgetSize'));
 
   const homeKt = byPath.get('app/src/main/java/dev/keel/launcher/home/HomeActivity.kt') ?? '';
   assert.ok(homeKt.includes('ThemeEngine.clearBlur(homePager)'));

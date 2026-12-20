@@ -80,6 +80,8 @@ class HomePagerAdapter(
         config.widgets.filter { it.pageIndex == position }.forEach { wp ->
             val info = widgetManager.getAppWidgetInfo(wp.appWidgetId) ?: return@forEach
             val hostView = try { widgetHost.createView(activity, wp.appWidgetId, info).apply { setAppWidget(wp.appWidgetId, info) } } catch (_: Exception) { return@forEach }
+            val wDp = ((activity.resources.displayMetrics.widthPixels / d) - (config.homeMarginDp * 2) - 12f).toInt().coerceAtLeast(100)
+            try { @Suppress("DEPRECATION") hostView.updateAppWidgetSize(null, wDp, wp.heightDp, wDp, wp.heightDp) } catch (_: Exception) { }
             val wrap = FrameLayout(activity).apply {
                 background = ThemeEngine.glassSurface(activity, palette, 22f, fillAlpha = 0x42)
                 setPadding((6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt())

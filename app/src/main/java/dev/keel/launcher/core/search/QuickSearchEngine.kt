@@ -75,4 +75,23 @@ object QuickSearchEngine {
         val rounded = round(value * 1_000_000.0) / 1_000_000.0
         return if (abs(rounded % 1.0) < 1e-9) rounded.toLong().toString() else rounded.toString()
     }
+
+    /**
+     * Ranks an app search match: exact label (100), prefix (80), word-boundary (60),
+     * substring (40), package match (20), or no match (0).
+     */
+    fun scoreMatch(label: String, pkg: String, query: String): Int {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) return 1
+        val lbl = label.lowercase()
+        val p = pkg.lowercase()
+        return when {
+            lbl == q -> 100
+            lbl.startsWith(q) -> 80
+            lbl.split(' ', '-', '_', '.').any { it.startsWith(q) } -> 60
+            lbl.contains(q) -> 40
+            p.contains(q) -> 20
+            else -> 0
+        }
+    }
 }

@@ -9,6 +9,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -18,6 +19,7 @@ import dev.keel.launcher.core.haptics.HapticEngine
 import dev.keel.launcher.core.healer.IconShape
 import dev.keel.launcher.core.healer.KeelConfig
 import dev.keel.launcher.core.icons.IconPackEngine
+import dev.keel.launcher.core.notifications.BadgeListenerService
 import dev.keel.launcher.core.theme.ThemeEngine
 import dev.keel.launcher.ui.IconShapeMask
 
@@ -150,7 +152,32 @@ object HomeDockRenderer {
                     true
                 }
             }
-            col.addView(icon, LinearLayout.LayoutParams(sz, sz))
+            val frame = FrameLayout(activity).apply {
+                addView(icon, FrameLayout.LayoutParams(sz, sz, Gravity.CENTER))
+                val unread = if (config.showBadges) BadgeListenerService.unreadCount(app.pkg) else 0
+                if (unread > 0) {
+                    val dot = config.badgeStyle == "DOT"
+                    val bSize = (config.badgeSizeDp.coerceIn(8, 24) * d).toInt()
+                    val dim = if (dot) (10 * d).toInt() else bSize
+                    addView(TextView(activity).apply {
+                        text = if (dot) "" else if (unread > 99) "99+" else unread.toString()
+                        textSize = 9.5f
+                        setTextColor(Color.WHITE)
+                        gravity = Gravity.CENTER
+                        minWidth = dim
+                        setPadding(if (dot) 0 else (4 * d).toInt(), 0, if (dot) 0 else (4 * d).toInt(), 0)
+                        background = GradientDrawable().apply {
+                            cornerRadius = dim.toFloat()
+                            setColor(ThemeEngine.parseColor(config.badgeColorHex, palette.accent))
+                        }
+                    }, FrameLayout.LayoutParams(if (dot) dim else -2, dim, when (config.badgePosition) {
+                        "TOP_LEFT" -> Gravity.TOP or Gravity.START
+                        "BOTTOM_RIGHT" -> Gravity.BOTTOM or Gravity.END
+                        else -> Gravity.TOP or Gravity.END
+                    }))
+                }
+            }
+            col.addView(frame, LinearLayout.LayoutParams(sz + (6 * d).toInt(), sz + (6 * d).toInt()))
             if (config.dockShowLabels) {
                 col.addView(TextView(activity).apply {
                     text = config.customLabels[app.pkg] ?: app.label

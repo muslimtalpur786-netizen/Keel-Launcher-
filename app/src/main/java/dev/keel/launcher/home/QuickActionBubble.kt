@@ -18,6 +18,7 @@ import dev.keel.launcher.R
 import dev.keel.launcher.core.anim.SpringPhysics
 import dev.keel.launcher.core.haptics.HapticEngine
 import dev.keel.launcher.core.healer.KeelConfig
+import dev.keel.launcher.core.shortcuts.AppShortcutEngine
 import dev.keel.launcher.core.theme.ThemeEngine
 
 /**
@@ -111,9 +112,52 @@ object QuickActionBubble {
             card.addView(row, LinearLayout.LayoutParams(-1, -2))
         }
 
+        // Real Android app shortcuts (when Keel holds shortcut host permission as default launcher).
+        val shortcuts = AppShortcutEngine.loadForPackage(
+            activity, app.pkg, app.user ?: android.os.Process.myUserHandle(), maxCount = 4,
+        )
+        if (shortcuts.isNotEmpty()) {
+            shortcuts.forEach { sc ->
+                val row = LinearLayout(activity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding((14 * d).toInt(), (8 * d).toInt(), (14 * d).toInt(), (8 * d).toInt())
+                    setOnClickListener {
+                        HapticEngine.tap(this, config.hapticEnabled)
+                        popup.dismiss()
+                        if (!AppShortcutEngine.launch(activity, sc, anchor)) {
+                            Toast.makeText(activity, "Shortcut unavailable", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+                row.addView(ImageView(activity).apply {
+                    if (sc.icon != null) setImageDrawable(sc.icon) else setImageResource(R.drawable.ic_sparkle)
+                }, LinearLayout.LayoutParams((19 * d).toInt(), (19 * d).toInt()).apply { marginEnd = (12 * d).toInt() })
+                row.addView(TextView(activity).apply {
+                    text = sc.label; textSize = 13f; maxLines = 1; setTextColor(palette.text)
+                })
+                card.addView(row, LinearLayout.LayoutParams(-1, -2))
+            }
+            card.addView(View(activity).apply {
+                setBackgroundColor(ThemeEngine.withAlpha(Color.WHITE, 0x1A))
+            }, LinearLayout.LayoutParams(-1, 1).apply {
+                marginStart = (10 * d).toInt(); marginEnd = (10 * d).toInt(); topMargin = (4 * d).toInt(); bottomMargin = (4 * d).toInt()
+            })
+        }
+
+        val isFav = app.pkg in config.favoritePkgs
+        addRow(R.drawable.ic_sparkle, if (isFav) "Remove from favorites" else "Add to favorites") {
+            val nextFavs = if (isFav) config.favoritePkgs - app.pkg else (config.favoritePkgs + app.pkg).distinct()
+            onSave(config.copy(favoritePkgs = nextFavs))
+        }
         addRow(R.drawable.ic_info, "App info") {
             try {
-                activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${app.pkg}")))
+                if (app.isWorkProfile && app.user != null) {
+                    activity.getSystemService(android.content.pm.LauncherApps::class.java)
+                        ?.startAppDetailsActivity(app.component, app.user, null, null)
+                } else {
+                    activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${app.pkg}")))
+                }
             } catch (_: Exception) {
                 Toast.makeText(activity, "App info unavailable", Toast.LENGTH_SHORT).show()
             }

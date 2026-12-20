@@ -51,7 +51,7 @@ jobs:
         with:
           tag_name: latest
           target_commitish: ${{ github.sha }}
-          name: "Keel Nexus 4.0.0-nexus (API 36 · build ${{ github.run_number }})"
-          body: "KEEL NEXUS 4.0 build from commit ${{ github.sha }}. Includes ONE MIND unified state hub, Universal Long-Press Customization Studio with live preview and Apply/Reset/Cancel rollback, Shizuku-free Accessibility screen lock, cached Flux Motion physics, Universal Theme Runtime across Health/Troubleshoot/Settings, MINIMAL & TRANSPARENT themes, clear wallpaper rendering, and Shizuku snapshot tracking. Download KeelLauncher-debug.apk and install over your existing Keel Launcher."
+          name: "Keel Nexus 5.0.0-omni (API 36 · build ${{ github.run_number }})"
+          body: "KEEL NEXUS 5.0 Omniverse build from commit ${{ github.sha }}. Adds real Android app shortcuts (dynamic/manifest/pinned) & favorite toggle in long-press menu, multi-profile / Work Profile app discovery via LauncherApps, live notification badge updates with group-summary filtering, rebind recovery, & dock badge rendering, widget configuration activity flow & responsive size updates, and relevance-ranked drawer search. Download KeelLauncher-debug.apk and install over your existing Keel Launcher."
           make_latest: "true"
           files: KeelLauncher-debug.apk

@@ -268,7 +268,7 @@ class HomeDrawerController(
             "RECENT_USED" -> byCat.sortedByDescending { AppCategories.launchCount(activity, it.pkg) }
             else -> byCat
         }
-        shown = if (q.isEmpty()) sorted else sorted.filter { (config.customLabels[it.pkg] ?: it.label).lowercase().contains(q) || it.pkg.lowercase().contains(q) }
+        shown = if (q.isEmpty()) sorted else sorted.mapNotNull { a -> val sc = QuickSearchEngine.scoreMatch(config.customLabels[a.pkg] ?: a.label, a.pkg, q); if (sc > 0) a to sc else null }.sortedByDescending { it.second }.map { it.first }
         adapter.submit(shown)
     }
 

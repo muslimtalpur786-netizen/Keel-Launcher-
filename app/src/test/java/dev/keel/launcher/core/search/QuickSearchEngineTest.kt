@@ -16,4 +16,14 @@ class QuickSearchEngineTest {
         assertNull(QuickSearchEngine.evaluateMath("12345"))
         assertNull(QuickSearchEngine.evaluateMath("rm -rf /"))
     }
+
+    @Test fun scoresSearchMatchesByRelevance() {
+        assertEquals(100, QuickSearchEngine.scoreMatch("Maps", "com.google.maps", "maps"))
+        assertEquals(80, QuickSearchEngine.scoreMatch("Maps Go", "com.google.mapsgo", "maps"))
+        assertEquals(60, QuickSearchEngine.scoreMatch("Google Maps", "com.google.android.apps.maps", "maps"))
+        assertEquals(40, QuickSearchEngine.scoreMatch("OpenMaps", "com.example.openmaps", "maps"))
+        assertEquals(20, QuickSearchEngine.scoreMatch("Navigation", "com.example.maps", "maps"))
+        assertEquals(0, QuickSearchEngine.scoreMatch("Clock", "com.android.deskclock", "maps"))
+        assertEquals(1, QuickSearchEngine.scoreMatch("Any", "com.example", ""))
+    }
 }

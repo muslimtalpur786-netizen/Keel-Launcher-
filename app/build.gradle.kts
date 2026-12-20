@@ -11,8 +11,8 @@ android {
         applicationId = "dev.keel.launcher"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "4.0.0-nexus"
+        versionCode = 7
+        versionName = "5.0.0-omni"
     }
 
     buildTypes {

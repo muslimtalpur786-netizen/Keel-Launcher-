@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.LauncherApps
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -44,6 +45,7 @@ import dev.keel.launcher.core.healer.CrashGuard
 import dev.keel.launcher.core.healer.KeelConfig
 import dev.keel.launcher.core.icons.IconPackEngine
 import dev.keel.launcher.core.mind.OneMind
+import dev.keel.launcher.core.notifications.BadgeListenerService
 import dev.keel.launcher.core.theme.ThemeEngine
 import dev.keel.launcher.core.widgets.WidgetPlacement
 import dev.keel.launcher.health.HealthActivity
@@ -70,6 +72,7 @@ class HomeActivity : Activity() {
     private val mindListener = OneMind.Listener { updated ->
         if (!studio.isOpen && updated != config && !isDestroyed && !isFinishing) { config = updated; applyVisualConfig(); renderAll() }
     }
+    private val badgeListener: () -> Unit = { runOnUiThread { if (!isDestroyed && !isFinishing) renderAll() } }
     private val openCustomize: (AppEntry, Int) -> Unit = { app, pg -> AppCustomizeDialog.show(this, app, config, pg, ::pickCustomIcon) { saveConfig(it) } }
     private val packageReceiver = object : BroadcastReceiver() { override fun onReceive(context: Context?, intent: Intent?) = reload() }
 
@@ -205,7 +208,7 @@ class HomeActivity : Activity() {
         val f = IntentFilter().apply { addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_REMOVED); addAction(Intent.ACTION_PACKAGE_CHANGED); addDataScheme("package") }
         ContextCompat.registerReceiver(this, packageReceiver, f, ContextCompat.RECEIVER_EXPORTED)
         safeBanner.visibility = if (guard.isSafeMode) View.VISIBLE else View.GONE
-        config = if (guard.isSafeMode) KeelConfig() else store.load(); OneMind.subscribe(mindListener); applyVisualConfig(); reload()
+        config = if (guard.isSafeMode) KeelConfig() else store.load(); OneMind.subscribe(mindListener); BadgeListenerService.addListener(badgeListener); applyVisualConfig(); reload()
     }
     override fun onResume() {
         super.onResume(); glance.refresh(); handler.postDelayed(markStable, STABLE_AFTER_MS)
@@ -216,7 +219,7 @@ class HomeActivity : Activity() {
         returningFromApp = false
     }
     override fun onPause() { QuickActionBubble.dismiss(); handler.removeCallbacks(markStable); super.onPause() }
-    override fun onStop() { OneMind.unsubscribe(mindListener); try { widgetHost.stopListening() } catch (_: Exception) { }; try { unregisterReceiver(packageReceiver) } catch (_: IllegalArgumentException) { }; super.onStop() }
+    override fun onStop() { BadgeListenerService.removeListener(badgeListener); OneMind.unsubscribe(mindListener); try { widgetHost.stopListening() } catch (_: Exception) { }; try { unregisterReceiver(packageReceiver) } catch (_: IllegalArgumentException) { }; super.onStop() }
     override fun onDestroy() { velocityTracker?.recycle(); velocityTracker = null; if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) backCallback?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }; repo.close(); super.onDestroy() }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.action == Intent.ACTION_MAIN) { if (studio.isOpen) studio.cancel(); drawerCtrl.close(); setEditMode(false) } }
     @Suppress("DEPRECATION") override fun onBackPressed() { handleBack() }
@@ -259,18 +262,30 @@ class HomeActivity : Activity() {
             if (uri != null && pkg != null && IconPackEngine.importCustomIcon(this, pkg, uri)) { IconPackEngine.invalidateApp(pkg); Toast.makeText(this, "Custom icon applied", Toast.LENGTH_SHORT).show(); renderAll() }
         } else if (requestCode == REQ_PICK_WIDGET) {
             val id = data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1) ?: -1; if (id < 0) return
+            if (resultCode != RESULT_OK) { widgetHost.deleteAppWidgetId(id); return }
+            val info = widgetManager.getAppWidgetInfo(id)
+            if (info?.configure != null) {
+                try { startActivityForResult(Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).setComponent(info.configure).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id), REQ_CONFIGURE_WIDGET) }
+                catch (_: Exception) { widgetHost.deleteAppWidgetId(id) }
+            } else saveConfig(config.copy(widgets = config.widgets + WidgetPlacement(id, currentPage, 150, info?.loadLabel(packageManager) ?: "Widget")))
+        } else if (requestCode == REQ_CONFIGURE_WIDGET) {
+            val id = data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1) ?: -1; if (id < 0) return
             if (resultCode == RESULT_OK) saveConfig(config.copy(widgets = config.widgets + WidgetPlacement(id, currentPage, 150, widgetManager.getAppWidgetInfo(id)?.loadLabel(packageManager) ?: "Widget")))
             else widgetHost.deleteAppWidgetId(id)
         }
     }
     private fun launch(app: AppEntry, source: View? = null) {
         AppCategories.recordLaunch(this, app.pkg); returningFromApp = true
-        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(app.component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
         val opts = if (source != null && !config.reducedMotion) { try { ActivityOptions.makeClipRevealAnimation(source, 0, 0, maxOf(1, source.width), maxOf(1, source.height)).toBundle() } catch (_: Exception) { null } } else null
-        try { if (opts != null) startActivity(intent, opts) else startActivity(intent) }
-        catch (_: Exception) { returningFromApp = false; Toast.makeText(this, "Can't open ${app.label}", Toast.LENGTH_SHORT).show(); reload() }
+        try {
+            if (app.isWorkProfile && app.user != null) getSystemService(LauncherApps::class.java)?.startMainActivity(app.component, app.user, null, opts)
+            else {
+                val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(app.component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                if (opts != null) startActivity(intent, opts) else startActivity(intent)
+            }
+        } catch (_: Exception) { returningFromApp = false; Toast.makeText(this, "Can't open ${app.label}", Toast.LENGTH_SHORT).show(); reload() }
         drawerCtrl.close()
     }
     private fun dpInt(v: Int): Int = (v * resources.displayMetrics.density).toInt()
-    private companion object { const val FLING_SPEED = 900f; const val STABLE_AFTER_MS = 5_000L; const val WIDGET_HOST_ID = 1024; const val REQ_PICK_WIDGET = 2001; const val REQ_PICK_ICON = 2002 }
+    private companion object { const val FLING_SPEED = 900f; const val STABLE_AFTER_MS = 5_000L; const val WIDGET_HOST_ID = 1024; const val REQ_PICK_WIDGET = 2001; const val REQ_PICK_ICON = 2002; const val REQ_CONFIGURE_WIDGET = 2003 }
 }

@@ -45,9 +45,9 @@ class AppAdapter(
             override fun getOldListSize(): Int = items.size
             override fun getNewListSize(): Int = list.size
             override fun areItemsTheSame(o: Int, n: Int): Boolean =
-                items[o].component == list[n].component
+                items[o].component == list[n].component && items[o].user == list[n].user
             override fun areContentsTheSame(o: Int, n: Int): Boolean =
-                items[o].label == list[n].label && items[o].pkg == list[n].pkg
+                items[o].label == list[n].label && items[o].pkg == list[n].pkg && items[o].isWorkProfile == list[n].isWorkProfile
         })
         items = list
         diff.dispatchUpdatesTo(this)
