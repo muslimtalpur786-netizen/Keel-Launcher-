@@ -3,6 +3,8 @@
 
     <!-- Required so a launcher can list installed apps on Android 11+ -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    
     <!-- Allows optional swipe-down notification shade fallback -->
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
     <!-- Allows Uninstall action from app long-press menu -->
@@ -101,3 +103,4 @@
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
     </application>
 </manifest>
+
