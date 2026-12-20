@@ -726,9 +726,24 @@ jobs:
           cat "$RUNNER_TEMP/web-retry.log"
           exit "$result"
 
+
+  
+      
+  
+      - name: Initialize CodeQL
+        id: codeql-init
+        if: env.NEXUS_MODE != 'plan'
+        uses: github/codeql-action/init@v4
+        with:
+          languages: java-kotlin
+          build-mode: manual
+
       - name: Analyze CodeQL results
         if: always() && steps.codeql-init.outcome == 'success'
         uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:java-kotlin"
+     
 
       - name: Independent AI code review
         if: success() && env.NEXUS_MODE != 'plan'
