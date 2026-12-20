@@ -304,11 +304,18 @@ test('generated Android project fixes all uploaded typos and includes Shizuku & 
   assert.ok(byPath.has('app/src/test/java/dev/keel/launcher/core/settings/SettingsFormatTest.kt'));
   assert.ok((byPath.get('app/build.gradle.kts') ?? '').includes('compileSdk = 36'));
   assert.ok((byPath.get('app/build.gradle.kts') ?? '').includes('targetSdk = 36'));
-  assert.ok((byPath.get('app/build.gradle.kts') ?? '').includes('versionName = "3.0.0-keel"'));
-  assert.ok((byPath.get('app/build.gradle.kts') ?? '').includes('versionCode = 5'));
+  assert.ok((byPath.get('app/build.gradle.kts') ?? '').includes('versionName = "4.0.0-nexus"'));
+  assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/mind/OneMind.kt'));
+  assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/theme/ThemeTokens.kt'));
+  assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/system/KeelAccessibilityService.kt'));
+  assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/shizuku/ShizukuSnapshotStore.kt'));
+  assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/home/HomeCustomizationStudio.kt'));
+  assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/home/StudioControls.kt'));
+  assert.ok(byPath.has('app/src/main/res/xml/keel_accessibility_service.xml'));
+  assert.ok((byPath.get('app/build.gradle.kts') ?? '').includes('versionCode = 6'));
   assert.ok((byPath.get('build.gradle.kts') ?? '').includes('version "8.13.0"'));
   assert.ok(buildYml.includes('gradle-version: "8.13"'));
-  assert.ok(buildYml.includes('3.0.0-keel'));
+  assert.ok(buildYml.includes('4.0.0-nexus'));
 
   const homeKt = byPath.get('app/src/main/java/dev/keel/launcher/home/HomeActivity.kt') ?? '';
   assert.ok(homeKt.includes('ThemeEngine.clearBlur(homePager)'));

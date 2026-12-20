@@ -37,6 +37,9 @@ object KeelConfigCodec {
             .put("showQuickHealthButton", c.showQuickHealthButton)
             .put("showQuickSettingsButton", c.showQuickSettingsButton)
             .put("showClock", c.showClock)
+            .put("showDate", c.showDate)
+            .put("clockSizeSp", c.clockSizeSp.coerceIn(36, 80))
+            .put("clockAlign", c.clockAlign)
             .put("wallpaperScrimEnabled", c.wallpaperScrimEnabled)
             .put("wallpaperScrimOpacity", c.wallpaperScrimOpacity.coerceIn(0, 85))
             .put("wallpaperScrimColorHex", hexOr(c.wallpaperScrimColorHex, "#000000"))
@@ -73,6 +76,7 @@ object KeelConfigCodec {
             .put("searchSuggestions", c.searchSuggestions)
             .put("searchHistory", JSONArray(c.searchHistory.take(15)))
             .put("themeMode", c.themeMode)
+            .put("themeSurfaceOpacity", c.themeSurfaceOpacity.coerceIn(35, 100))
             .put("accentHex", c.accentHex)
             .put("iconShape", c.iconShape)
             .put("iconPackPkg", c.iconPackPkg)
@@ -81,6 +85,8 @@ object KeelConfigCodec {
             .put("textScale", c.textScale.coerceIn(85, 125))
             .put("highContrast", c.highContrast)
             .put("animDurationMs", c.animDurationMs.coerceIn(0, 450))
+            .put("motionIntensity", c.motionIntensity.coerceIn(50, 150))
+            .put("springDamping", c.springDamping.coerceIn(40, 100))
             .put("reducedMotion", c.reducedMotion)
             .put("hapticEnabled", c.hapticEnabled)
             .put("swipeDownNotifications", c.swipeDownNotifications)
@@ -91,6 +97,8 @@ object KeelConfigCodec {
             .put("twoFingerSwipeAction", c.twoFingerSwipeAction)
             .put("pinchInAction", c.pinchInAction)
             .put("pinchOutAction", c.pinchOutAction)
+            .put("dockSwipeUpAction", c.dockSwipeUpAction)
+            .put("quickLaunchAppPkg", c.quickLaunchAppPkg)
             .put("longPressAction", c.longPressAction)
             .put("showBadges", c.showBadges)
             .put("badgeStyle", c.badgeStyle)
@@ -152,6 +160,9 @@ object KeelConfigCodec {
                 showQuickHealthButton = o.optBoolean("showQuickHealthButton", false),
                 showQuickSettingsButton = o.optBoolean("showQuickSettingsButton", false),
                 showClock = o.optBoolean("showClock", true),
+                showDate = o.optBoolean("showDate", true),
+                clockSizeSp = o.optInt("clockSizeSp", 56).coerceIn(36, 80),
+                clockAlign = enumOr(o, "clockAlign", "START", listOf("START", "CENTER", "END")),
                 wallpaperScrimEnabled = o.optBoolean("wallpaperScrimEnabled", false),
                 wallpaperScrimOpacity = o.optInt("wallpaperScrimOpacity", 35).coerceIn(0, 85),
                 wallpaperScrimColorHex = hexOr(o.optString("wallpaperScrimColorHex", "#000000"), "#000000"),
@@ -188,6 +199,7 @@ object KeelConfigCodec {
                 searchSuggestions = o.optBoolean("searchSuggestions", true),
                 searchHistory = cleanList(o.optJSONArray("searchHistory"), 15),
                 themeMode = enumOr(o, "themeMode", "ADAPTIVE", ThemeMode.entries.map { it.name }),
+                themeSurfaceOpacity = o.optInt("themeSurfaceOpacity", 85).coerceIn(35, 100),
                 accentHex = hexOr(o.optString("accentHex", "#FFB84D"), "#FFB84D"),
                 iconShape = enumOr(o, "iconShape", "SQUIRCLE", IconShape.entries.map { it.name }),
                 iconPackPkg = o.optString("iconPackPkg", "").trim().take(120),
@@ -196,6 +208,8 @@ object KeelConfigCodec {
                 textScale = o.optInt("textScale", 100).coerceIn(85, 125),
                 highContrast = o.optBoolean("highContrast", false),
                 animDurationMs = o.optInt("animDurationMs", 180).coerceIn(0, 450),
+                motionIntensity = o.optInt("motionIntensity", 100).coerceIn(50, 150),
+                springDamping = o.optInt("springDamping", 78).coerceIn(40, 100),
                 reducedMotion = o.optBoolean("reducedMotion", false),
                 hapticEnabled = o.optBoolean("hapticEnabled", true),
                 swipeDownNotifications = o.optBoolean("swipeDownNotifications", true),
@@ -206,7 +220,9 @@ object KeelConfigCodec {
                 twoFingerSwipeAction = enumOr(o, "twoFingerSwipeAction", "SEARCH", GestureAction.entries.map { it.name }),
                 pinchInAction = enumOr(o, "pinchInAction", "OVERVIEW", GestureAction.entries.map { it.name }),
                 pinchOutAction = enumOr(o, "pinchOutAction", "SETTINGS", GestureAction.entries.map { it.name }),
-                longPressAction = enumOr(o, "longPressAction", "SETTINGS", GestureAction.entries.map { it.name }),
+                dockSwipeUpAction = enumOr(o, "dockSwipeUpAction", "APP_DRAWER", GestureAction.entries.map { it.name }),
+                quickLaunchAppPkg = o.optString("quickLaunchAppPkg", "").trim().take(160),
+                longPressAction = o.optString("longPressAction", "STUDIO").uppercase().takeIf { it in listOf("STUDIO", "SETTINGS", "OVERVIEW", "NONE") } ?: "STUDIO",
                 showBadges = o.optBoolean("showBadges", true),
                 badgeStyle = enumOr(o, "badgeStyle", "COUNT", BadgeStyle.entries.map { it.name }),
                 badgeColorHex = hexOr(o.optString("badgeColorHex", "#FFB84D"), "#FFB84D"),

@@ -24,4 +24,11 @@ class GestureEngineTest {
             GestureEngine.formatShizukuFailure("Lock screen", ShellResult(false, "exit 1")),
         )
     }
+
+    @Test fun lockStrategyPrefersAccessibilityWithoutShizuku() {
+        assertEquals("ACCESSIBILITY", GestureEngine.resolveLockStrategy(accessibilityReady = true, shizukuReady = false))
+        assertEquals("ACCESSIBILITY", GestureEngine.resolveLockStrategy(accessibilityReady = true, shizukuReady = true))
+        assertEquals("SHIZUKU", GestureEngine.resolveLockStrategy(accessibilityReady = false, shizukuReady = true))
+        assertEquals("NEEDS_SETUP", GestureEngine.resolveLockStrategy(accessibilityReady = false, shizukuReady = false))
+    }
 }

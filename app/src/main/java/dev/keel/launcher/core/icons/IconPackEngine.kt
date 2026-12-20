@@ -20,8 +20,13 @@ data class IconPackInfo(val pkg: String, val label: String)
 
 /** Real icon pack discovery (ADW/Nova/Go), appfilter parser, custom image importer, cache & monochrome filter. */
 object IconPackEngine {
-    private val cache = LruCache<String, Drawable>(160)
+    private val cache = LruCache<String, Drawable>(256)
     private var loadedPackPkg: String = ""
+
+    fun invalidateApp(pkg: String) {
+        cache.remove("custom:$pkg")
+        cache.snapshot().keys.filter { it.startsWith("pack:") && it.contains(":$pkg/") }.forEach { cache.remove(it) }
+    }
     private var componentMap: Map<String, String> = emptyMap()
     private var packRes: android.content.res.Resources? = null
 

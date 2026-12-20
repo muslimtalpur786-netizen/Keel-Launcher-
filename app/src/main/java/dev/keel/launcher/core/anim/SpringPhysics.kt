@@ -52,47 +52,67 @@ object SpringPhysics {
         return (1f - (translationY / drawerHeight)).coerceIn(0f, 1f)
     }
 
-    val SNAPPY: TimeInterpolator get() = interpolator(dampingRatio = 0.82f, stiffness = 420f)
-    val BOUNCY: TimeInterpolator get() = interpolator(dampingRatio = 0.60f, stiffness = 360f)
-    val GENTLE: TimeInterpolator get() = interpolator(dampingRatio = 0.90f, stiffness = 280f)
-    val DISMISS: TimeInterpolator get() = interpolator(dampingRatio = 1.0f, stiffness = 500f)
+    @Volatile var baseDurationMs: Long = 180L
+        private set
+    @Volatile var intensityScale: Float = 1.0f
+        private set
+    @Volatile var dampingScale: Float = 0.78f
+        private set
+
+    fun configure(durationMs: Int, intensityPct: Int, dampingPct: Int) {
+        baseDurationMs = durationMs.coerceIn(0, 450).toLong()
+        intensityScale = (intensityPct.coerceIn(50, 150) / 100f)
+        dampingScale = (dampingPct.coerceIn(40, 100) / 100f)
+    }
+
+    fun scaledDuration(multiplier: Float = 1f): Long =
+        (baseDurationMs * multiplier).toLong().coerceIn(0L, 600L)
+
+    val SNAPPY: TimeInterpolator = interpolator(dampingRatio = 0.82f, stiffness = 420f)
+    val BOUNCY: TimeInterpolator = interpolator(dampingRatio = 0.60f, stiffness = 360f)
+    val GENTLE: TimeInterpolator = interpolator(dampingRatio = 0.90f, stiffness = 280f)
+    val DISMISS: TimeInterpolator = interpolator(dampingRatio = 1.0f, stiffness = 500f)
+
+    fun tunedSpring(): TimeInterpolator =
+        interpolator(dampingRatio = dampingScale, stiffness = 380f * intensityScale)
 
     fun tapPop(icon: View, reducedMotion: Boolean, onDone: () -> Unit) {
-        if (reducedMotion) {
+        if (reducedMotion || baseDurationMs == 0L) {
             onDone()
             return
         }
+        val pressD = (1f - 0.11f * intensityScale).coerceIn(0.82f, 0.96f)
         icon.animate().cancel()
-        icon.animate().scaleX(0.89f).scaleY(0.89f).setDuration(46).setInterpolator(SNAPPY).withEndAction {
-            icon.animate().scaleX(1f).scaleY(1f).setDuration(190).setInterpolator(BOUNCY).start()
+        icon.animate().scaleX(pressD).scaleY(pressD).setDuration(scaledDuration(0.26f).coerceAtLeast(24L)).setInterpolator(SNAPPY).withEndAction {
+            icon.animate().scaleX(1f).scaleY(1f).setDuration(scaledDuration(1.05f).coerceAtLeast(60L)).setInterpolator(tunedSpring()).start()
             onDone()
         }.start()
     }
 
     /** Crisp micro-bounce on the dock icon plus a subtle cushion pulse on the dock pill. */
     fun dockBounce(icon: View, dock: View, reducedMotion: Boolean, onDone: () -> Unit) {
-        if (reducedMotion) {
+        if (reducedMotion || baseDurationMs == 0L) {
             onDone()
             return
         }
         dock.animate().cancel()
-        dock.animate().scaleX(0.985f).scaleY(0.97f).setDuration(52).withEndAction {
-            dock.animate().scaleX(1f).scaleY(1f).setDuration(200).setInterpolator(BOUNCY).start()
+        dock.animate().scaleX(0.985f).scaleY(0.97f).setDuration(scaledDuration(0.28f).coerceAtLeast(28L)).withEndAction {
+            dock.animate().scaleX(1f).scaleY(1f).setDuration(scaledDuration(1.1f).coerceAtLeast(60L)).setInterpolator(tunedSpring()).start()
         }.start()
         tapPop(icon, false, onDone)
     }
 
     /** Fast, subtle GPU spring settle for drawer rows after opening, filtering, or fling stop. */
     fun drawerItemSettle(view: View, reducedMotion: Boolean, offsetDp: Float = 8f) {
-        if (reducedMotion) return
+        if (reducedMotion || baseDurationMs == 0L) return
         val d = view.resources.displayMetrics.density
         view.animate().cancel()
-        view.translationY = offsetDp * d
+        view.translationY = offsetDp * d * intensityScale
         view.scaleX = 0.97f
         view.scaleY = 0.97f
         view.animate()
             .translationY(0f).scaleX(1f).scaleY(1f)
-            .setDuration(190L)
+            .setDuration(scaledDuration(1.05f).coerceAtLeast(60L))
             .setInterpolator(SNAPPY)
             .start()
     }

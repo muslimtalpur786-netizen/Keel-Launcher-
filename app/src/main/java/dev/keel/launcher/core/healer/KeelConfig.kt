@@ -27,6 +27,9 @@ data class KeelConfig(
     val showQuickHealthButton: Boolean = false,
     val showQuickSettingsButton: Boolean = false,
     val showClock: Boolean = true,
+    val showDate: Boolean = true,
+    val clockSizeSp: Int = 56,
+    val clockAlign: String = "START",
     val wallpaperScrimEnabled: Boolean = false,
     val wallpaperScrimOpacity: Int = 35,
     val wallpaperScrimColorHex: String = "#000000",
@@ -68,6 +71,7 @@ data class KeelConfig(
     val searchHistory: List<String> = emptyList(),
     // Theme, Icons & Accessibility
     val themeMode: String = "ADAPTIVE",
+    val themeSurfaceOpacity: Int = 85,
     val accentHex: String = "#FFB84D",
     val iconShape: String = "SQUIRCLE",
     val iconPackPkg: String = "",
@@ -77,6 +81,8 @@ data class KeelConfig(
     val highContrast: Boolean = false,
     // Animations & Haptics
     val animDurationMs: Int = 180,
+    val motionIntensity: Int = 100,
+    val springDamping: Int = 78,
     val reducedMotion: Boolean = false,
     val hapticEnabled: Boolean = true,
     // Gestures
@@ -88,7 +94,9 @@ data class KeelConfig(
     val twoFingerSwipeAction: String = "SEARCH",
     val pinchInAction: String = "OVERVIEW",
     val pinchOutAction: String = "SETTINGS",
-    val longPressAction: String = "SETTINGS",
+    val dockSwipeUpAction: String = "APP_DRAWER",
+    val quickLaunchAppPkg: String = "",
+    val longPressAction: String = "STUDIO",
     // Notification Badges
     val showBadges: Boolean = true,
     val badgeStyle: String = "COUNT",

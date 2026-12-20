@@ -13,11 +13,14 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.GestureDetector
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.VelocityTracker
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.TextClock
 import android.widget.TextView
 import android.widget.Toast
 import android.window.OnBackInvokedCallback
@@ -40,6 +43,7 @@ import dev.keel.launcher.core.healer.ConfigStore
 import dev.keel.launcher.core.healer.CrashGuard
 import dev.keel.launcher.core.healer.KeelConfig
 import dev.keel.launcher.core.icons.IconPackEngine
+import dev.keel.launcher.core.mind.OneMind
 import dev.keel.launcher.core.theme.ThemeEngine
 import dev.keel.launcher.core.widgets.WidgetPlacement
 import dev.keel.launcher.health.HealthActivity
@@ -48,35 +52,30 @@ import dev.keel.launcher.ui.AtAGlanceView
 import kotlin.math.abs
 
 class HomeActivity : Activity() {
-    private lateinit var guard: CrashGuard
-    private lateinit var store: ConfigStore
-    private lateinit var repo: AppRepository
-    private lateinit var drawerCtrl: HomeDrawerController
-    private lateinit var pagerAdapter: HomePagerAdapter
-    private lateinit var widgetHost: AppWidgetHost
-    private lateinit var widgetManager: AppWidgetManager
-    private lateinit var root: View; private lateinit var homeContent: View; private lateinit var homePager: RecyclerView
+    private lateinit var guard: CrashGuard; private lateinit var store: ConfigStore; private lateinit var repo: AppRepository
+    private lateinit var drawerCtrl: HomeDrawerController; private lateinit var studio: HomeCustomizationStudio
+    private lateinit var pagerAdapter: HomePagerAdapter; private lateinit var widgetHost: AppWidgetHost; private lateinit var widgetManager: AppWidgetManager
+    private lateinit var root: FrameLayout; private lateinit var homeContent: View; private lateinit var homePager: RecyclerView
     private lateinit var pageDots: LinearLayout; private lateinit var editBar: View; private lateinit var glance: AtAGlanceView
     private lateinit var clock: View; private lateinit var dock: LinearLayout; private lateinit var qsbAbove: View
     private lateinit var qsbBelow: View; private lateinit var safeBanner: TextView; private lateinit var devOverlay: TextView
     private lateinit var detector: GestureDetector; private lateinit var scaleDetector: ScaleGestureDetector
-    private var backCallback: OnBackInvokedCallback? = null
-    private val handler = Handler(Looper.getMainLooper())
+    private var backCallback: OnBackInvokedCallback? = null; private val handler = Handler(Looper.getMainLooper())
     private val markStable = Runnable { guard.markStable() }
     private var allApps: List<AppEntry> = emptyList(); private var config = KeelConfig()
     private var currentPage = 0; private var editMode = false; private var pendingIconPkg: String? = null
     private var twoFingerStartY = 0f; private var dragDownX = 0f; private var dragDownY = 0f
     private var interactiveDrawerDrag = false; private var velocityTracker: VelocityTracker? = null
     private var firstRender = true; private var returningFromApp = false
+    private val mindListener = OneMind.Listener { updated ->
+        if (!studio.isOpen && updated != config && !isDestroyed && !isFinishing) { config = updated; applyVisualConfig(); renderAll() }
+    }
     private val openCustomize: (AppEntry, Int) -> Unit = { app, pg -> AppCustomizeDialog.show(this, app, config, pg, ::pickCustomIcon) { saveConfig(it) } }
     private val packageReceiver = object : BroadcastReceiver() { override fun onReceive(context: Context?, intent: Intent?) = reload() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        DeviceAdaptationEngine.detect(this)
-        setContentView(R.layout.activity_home)
-
+        super.onCreate(savedInstanceState); WindowCompat.setDecorFitsSystemWindows(window, false)
+        DeviceAdaptationEngine.detect(this); setContentView(R.layout.activity_home)
         guard = (application as KeelApp).crashGuard; store = ConfigStore(this); repo = AppRepository(this)
         widgetManager = AppWidgetManager.getInstance(this); widgetHost = AppWidgetHost(this, WIDGET_HOST_ID)
         root = findViewById(R.id.root); homeContent = findViewById(R.id.homeContent); homePager = findViewById(R.id.homePager)
@@ -84,11 +83,9 @@ class HomeActivity : Activity() {
         clock = findViewById(R.id.clock); dock = findViewById(R.id.dock); qsbAbove = findViewById(R.id.qsbAbove)
         qsbBelow = findViewById(R.id.qsbBelow); safeBanner = findViewById(R.id.safeBanner); devOverlay = findViewById(R.id.devOverlay)
         ThemeEngine.clearBlur(homeContent); ThemeEngine.clearBlur(homePager); ThemeEngine.clearBlur(dock)
-
         setupInsets()
         pagerAdapter = HomePagerAdapter(this, widgetHost, widgetManager, ::launch, ::pickCustomIcon, openCustomize, ::saveConfig)
-        homePager.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
-        homePager.adapter = pagerAdapter
+        homePager.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false); homePager.adapter = pagerAdapter
         val snap = PagerSnapHelper().also { it.attachToRecyclerView(homePager) }
         homePager.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrollStateChanged(rv: RecyclerView, newState: Int) {
@@ -98,7 +95,6 @@ class HomeActivity : Activity() {
                 SpringPhysics.springBackX(homePager, config.reducedMotion)
             }
         })
-
         val drawerAdapter = AppAdapter(onClick = ::launch, onLongClick = { v, app ->
             HapticEngine.longPress(v, config.hapticEnabled)
             QuickActionBubble.show(this, v, app, config, currentPage, false, ::pickCustomIcon, openCustomize, ::saveConfig)
@@ -110,13 +106,19 @@ class HomeActivity : Activity() {
             findViewById(R.id.categoryChips), findViewById(R.id.historyRow), findViewById(R.id.calcResult),
             findViewById(R.id.webSearchCard), findViewById(R.id.appGrid), drawerAdapter, ::launch, ::saveConfig, homeContent,
         ).also { it.bind() }
-
+        studio = HomeCustomizationStudio(
+            this, root, onPreview = { p -> config = p; applyVisualConfig(); renderAll() }, onCommit = ::saveConfig,
+            onEditMode = { setEditMode(true) }, onAddApp = { HomeWorkspaceDialogs.pickAppForPage(this, allApps, config, currentPage, ::saveConfig) },
+            onAddFolder = { HomeWorkspaceDialogs.createNewFolder(this, config, currentPage, ::saveConfig) }, onAddWidget = ::startWidgetPick, onOverview = ::openOverview,
+        )
         wireControls(); setupGestures()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            backCallback = OnBackInvokedCallback { when { drawerCtrl.isOpen -> drawerCtrl.close(); editMode -> setEditMode(false) } }
-                .also { onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, it) }
+            backCallback = OnBackInvokedCallback { handleBack() }.also { onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, it) }
         }
     }
+
+    private fun handleBack() { when { studio.isOpen -> studio.cancel(); drawerCtrl.isOpen -> drawerCtrl.close(); editMode -> setEditMode(false) } }
+    private fun openOverview() = HomeWorkspaceDialogs.showOverview(this, config, { homePager.smoothScrollToPosition(it) }) { n, i -> saveConfig(n); homePager.smoothScrollToPosition(i) }
 
     private fun wireControls() {
         qsbAbove.setOnClickListener { drawerCtrl.open(true) }; qsbBelow.setOnClickListener { drawerCtrl.open(true) }
@@ -145,8 +147,7 @@ class HomeActivity : Activity() {
     }
 
     private fun setupGestures() {
-        val openOverview: () -> Unit = { HomeWorkspaceDialogs.showOverview(this, config, { homePager.smoothScrollToPosition(it) }) { next, idx -> saveConfig(next); homePager.smoothScrollToPosition(idx) } }
-        val runAction: (String) -> Unit = { act -> HapticEngine.gestureTrigger(root, config.hapticEnabled); GestureEngine.run(this, root, act, config, { drawerCtrl.open(it) }, openOverview) }
+        val runAction: (String) -> Unit = { act -> HapticEngine.gestureTrigger(root, config.hapticEnabled); GestureEngine.run(this, root, act, config, { drawerCtrl.open(it) }, ::openOverview) }
         detector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
                 if (abs(vy) <= abs(vx)) return false
@@ -157,35 +158,27 @@ class HomeActivity : Activity() {
             override fun onDoubleTap(e: MotionEvent): Boolean { runAction(config.doubleTapAction); return true }
         }).apply { setIsLongpressEnabled(false) }
         scaleDetector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
-            override fun onScaleEnd(d: ScaleGestureDetector) {
-                if (d.scaleFactor < 0.85f) runAction(config.pinchInAction)
-                else if (d.scaleFactor > 1.18f) runAction(config.pinchOutAction)
-            }
+            override fun onScaleEnd(d: ScaleGestureDetector) { if (d.scaleFactor < 0.85f) runAction(config.pinchInAction) else if (d.scaleFactor > 1.18f) runAction(config.pinchOutAction) }
         })
         root.isLongClickable = true
         root.setOnLongClickListener {
-            HomeMenus.homeMenu(this, it, config.hiddenPkgs.size, config.workspaceLocked, { setEditMode(true) },
-                { HomeWorkspaceDialogs.createNewFolder(this, config, currentPage, ::saveConfig) }, ::startWidgetPick, openOverview) { drawerCtrl.showHiddenAppsDialog() }; true
+            if (drawerCtrl.isOpen || studio.isOpen) return@setOnLongClickListener false
+            HapticEngine.longPress(it, config.hapticEnabled)
+            when (config.longPressAction) { "OVERVIEW" -> openOverview(); "SETTINGS" -> startActivity(Intent(this, KeelSettingsActivity::class.java)); "NONE" -> Unit; else -> studio.open(config) }; true
         }
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (!drawerCtrl.isOpen) {
+        if (!drawerCtrl.isOpen && !studio.isOpen) {
             scaleDetector.onTouchEvent(ev)
             when (ev.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    dragDownX = ev.rawX; dragDownY = ev.rawY; interactiveDrawerDrag = false
-                    velocityTracker?.recycle(); velocityTracker = VelocityTracker.obtain()?.also { it.addMovement(ev) }
-                }
+                MotionEvent.ACTION_DOWN -> { dragDownX = ev.rawX; dragDownY = ev.rawY; interactiveDrawerDrag = false; velocityTracker?.recycle(); velocityTracker = VelocityTracker.obtain()?.also { it.addMovement(ev) } }
                 MotionEvent.ACTION_MOVE -> {
                     velocityTracker?.addMovement(ev)
                     if (ev.pointerCount == 1) {
                         val dx = ev.rawX - dragDownX; val dy = ev.rawY - dragDownY
                         if (config.swipeUpAction == "APP_DRAWER" && dy < -dpInt(22) && abs(dy) > abs(dx) * 1.25f) {
-                            if (!interactiveDrawerDrag) {
-                                interactiveDrawerDrag = true; val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
-                                super.dispatchTouchEvent(cancel); cancel.recycle(); drawerCtrl.beginInteractiveOpen()
-                            }
+                            if (!interactiveDrawerDrag) { interactiveDrawerDrag = true; val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }; super.dispatchTouchEvent(cancel); cancel.recycle(); drawerCtrl.beginInteractiveOpen() }
                             val h = resources.displayMetrics.heightPixels.toFloat(); drawerCtrl.updateInteractiveDrag((h + dy).coerceIn(0f, h)); return true
                         } else if (!interactiveDrawerDrag && abs(dx) > dpInt(16) && abs(dx) > abs(dy)) {
                             val edge = (dx > 0 && !homePager.canScrollHorizontally(-1)) || (dx < 0 && !homePager.canScrollHorizontally(1))
@@ -196,18 +189,12 @@ class HomeActivity : Activity() {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     velocityTracker?.addMovement(ev); velocityTracker?.computeCurrentVelocity(1000); val vy = velocityTracker?.yVelocity ?: 0f
                     velocityTracker?.recycle(); velocityTracker = null; SpringPhysics.springBackX(homePager, config.reducedMotion)
-                    if (interactiveDrawerDrag) {
-                        interactiveDrawerDrag = false
-                        val open = (dragDownY - ev.rawY) > resources.displayMetrics.heightPixels * 0.13f || vy < -FLING_SPEED
-                        drawerCtrl.settleInteractiveDrag(shouldClose = !open); return true
-                    }
+                    if (interactiveDrawerDrag) { interactiveDrawerDrag = false; val open = (dragDownY - ev.rawY) > resources.displayMetrics.heightPixels * 0.13f || vy < -FLING_SPEED; drawerCtrl.settleInteractiveDrag(shouldClose = !open); return true }
                 }
             }
             if (ev.pointerCount == 2) {
                 if (ev.actionMasked == MotionEvent.ACTION_POINTER_DOWN) twoFingerStartY = ev.getY(0)
-                if (ev.actionMasked == MotionEvent.ACTION_POINTER_UP && abs(ev.getY(0) - twoFingerStartY) > dpInt(60)) {
-                    GestureEngine.run(this, root, config.twoFingerSwipeAction, config, { drawerCtrl.open(it) }) {}
-                }
+                if (ev.actionMasked == MotionEvent.ACTION_POINTER_UP && abs(ev.getY(0) - twoFingerStartY) > dpInt(60)) GestureEngine.run(this, root, config.twoFingerSwipeAction, config, { drawerCtrl.open(it) }, ::openOverview)
             } else detector.onTouchEvent(ev)
         }
         return super.dispatchTouchEvent(ev)
@@ -218,39 +205,31 @@ class HomeActivity : Activity() {
         val f = IntentFilter().apply { addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_REMOVED); addAction(Intent.ACTION_PACKAGE_CHANGED); addDataScheme("package") }
         ContextCompat.registerReceiver(this, packageReceiver, f, ContextCompat.RECEIVER_EXPORTED)
         safeBanner.visibility = if (guard.isSafeMode) View.VISIBLE else View.GONE
-        config = if (guard.isSafeMode) KeelConfig() else store.load(); applyVisualConfig(); reload()
+        config = if (guard.isSafeMode) KeelConfig() else store.load(); OneMind.subscribe(mindListener); applyVisualConfig(); reload()
     }
     override fun onResume() {
         super.onResume(); glance.refresh(); handler.postDelayed(markStable, STABLE_AFTER_MS)
         if (returningFromApp && !config.reducedMotion && !drawerCtrl.isOpen) {
             homeContent.animate().cancel(); homeContent.scaleX = 1.035f; homeContent.scaleY = 1.035f; homeContent.alpha = 0.92f
-            homeContent.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(190L).setInterpolator(SpringPhysics.SNAPPY).start()
+            homeContent.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(SpringPhysics.scaledDuration(1.05f).coerceAtLeast(80L)).setInterpolator(SpringPhysics.SNAPPY).start()
         }
         returningFromApp = false
     }
     override fun onPause() { QuickActionBubble.dismiss(); handler.removeCallbacks(markStable); super.onPause() }
-    override fun onStop() {
-        try { widgetHost.stopListening() } catch (_: Exception) { }
-        try { unregisterReceiver(packageReceiver) } catch (_: IllegalArgumentException) { }; super.onStop()
-    }
-    override fun onDestroy() {
-        velocityTracker?.recycle(); velocityTracker = null
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) backCallback?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
-        repo.close(); super.onDestroy()
-    }
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.action == Intent.ACTION_MAIN) { drawerCtrl.close(); setEditMode(false) } }
-    @Suppress("DEPRECATION") override fun onBackPressed() { when { drawerCtrl.isOpen -> drawerCtrl.close(); editMode -> setEditMode(false) } }
+    override fun onStop() { OneMind.unsubscribe(mindListener); try { widgetHost.stopListening() } catch (_: Exception) { }; try { unregisterReceiver(packageReceiver) } catch (_: IllegalArgumentException) { }; super.onStop() }
+    override fun onDestroy() { velocityTracker?.recycle(); velocityTracker = null; if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) backCallback?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }; repo.close(); super.onDestroy() }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.action == Intent.ACTION_MAIN) { if (studio.isOpen) studio.cancel(); drawerCtrl.close(); setEditMode(false) } }
+    @Suppress("DEPRECATION") override fun onBackPressed() { handleBack() }
 
     private fun setEditMode(on: Boolean) { editMode = on; editBar.visibility = if (on) View.VISIBLE else View.GONE; renderAll() }
-    private fun saveConfig(next: KeelConfig) {
-        if (guard.isSafeMode) { Toast.makeText(this, "Exit safe mode first", Toast.LENGTH_SHORT).show(); return }
-        config = next; store.save(next); applyVisualConfig(); renderAll()
-    }
+    private fun saveConfig(next: KeelConfig) { if (guard.isSafeMode) { Toast.makeText(this, "Exit safe mode first", Toast.LENGTH_SHORT).show(); return }; config = next; store.save(next); applyVisualConfig(); renderAll() }
     private fun applyVisualConfig() {
+        SpringPhysics.configure(config.animDurationMs, config.motionIntensity, config.springDamping)
         root.background = ThemeEngine.homeScrimDrawable(config); clock.visibility = if (config.showClock) View.VISIBLE else View.GONE
+        (clock as? TextClock)?.textSize = config.clockSizeSp.coerceIn(36, 80).toFloat()
+        (clock.layoutParams as? LinearLayout.LayoutParams)?.let { lp -> lp.gravity = when (config.clockAlign) { "CENTER" -> Gravity.CENTER_HORIZONTAL; "END" -> Gravity.END; else -> Gravity.START }; clock.layoutParams = lp }
         qsbAbove.visibility = if (config.searchPlacement == "ABOVE_DOCK") View.VISIBLE else View.GONE; qsbBelow.visibility = if (config.searchPlacement == "BELOW_DOCK") View.VISIBLE else View.GONE
-        val p = ThemeEngine.resolve(this, config); val btnBg = ThemeEngine.iconBtnSurface(this, p)
-        glance.applyHeaderState(config, btnBg, findViewById(R.id.btnQuickHealth), findViewById(R.id.btnQuickSettings))
+        val p = ThemeEngine.resolve(this, config); glance.applyHeaderState(config, ThemeEngine.iconBtnSurface(this, p), findViewById(R.id.btnQuickHealth), findViewById(R.id.btnQuickSettings))
         HomeDockRenderer.styleSearchBar(this, qsbAbove, config, true); HomeDockRenderer.styleSearchBar(this, qsbBelow, config, true); HomeDockRenderer.styleSearchBar(this, editBar, config, true)
         devOverlay.visibility = if (config.devOverlay) View.VISIBLE else View.GONE
         if (config.devOverlay) devOverlay.text = "${config.themeMode} · ${allApps.size} apps · ${DeviceAdaptationEngine.current()?.summary().orEmpty()}"
@@ -277,7 +256,7 @@ class HomeActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQ_PICK_ICON && resultCode == RESULT_OK) {
             val uri = data?.data; val pkg = pendingIconPkg; pendingIconPkg = null
-            if (uri != null && pkg != null && IconPackEngine.importCustomIcon(this, pkg, uri)) { Toast.makeText(this, "Custom icon applied", Toast.LENGTH_SHORT).show(); renderAll() }
+            if (uri != null && pkg != null && IconPackEngine.importCustomIcon(this, pkg, uri)) { IconPackEngine.invalidateApp(pkg); Toast.makeText(this, "Custom icon applied", Toast.LENGTH_SHORT).show(); renderAll() }
         } else if (requestCode == REQ_PICK_WIDGET) {
             val id = data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1) ?: -1; if (id < 0) return
             if (resultCode == RESULT_OK) saveConfig(config.copy(widgets = config.widgets + WidgetPlacement(id, currentPage, 150, widgetManager.getAppWidgetInfo(id)?.loadLabel(packageManager) ?: "Widget")))
@@ -287,9 +266,7 @@ class HomeActivity : Activity() {
     private fun launch(app: AppEntry, source: View? = null) {
         AppCategories.recordLaunch(this, app.pkg); returningFromApp = true
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(app.component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-        val opts = if (source != null && !config.reducedMotion) {
-            try { ActivityOptions.makeClipRevealAnimation(source, 0, 0, maxOf(1, source.width), maxOf(1, source.height)).toBundle() } catch (_: Exception) { null }
-        } else null
+        val opts = if (source != null && !config.reducedMotion) { try { ActivityOptions.makeClipRevealAnimation(source, 0, 0, maxOf(1, source.width), maxOf(1, source.height)).toBundle() } catch (_: Exception) { null } } else null
         try { if (opts != null) startActivity(intent, opts) else startActivity(intent) }
         catch (_: Exception) { returningFromApp = false; Toast.makeText(this, "Can't open ${app.label}", Toast.LENGTH_SHORT).show(); reload() }
         drawerCtrl.close()

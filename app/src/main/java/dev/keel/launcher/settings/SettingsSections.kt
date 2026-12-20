@@ -58,6 +58,7 @@ object SettingsSections {
         if (show("Accent color", c.accentHex)) ui.action(R.drawable.ic_sparkle, "Accent color", SettingsDialogs.accentLabel(c.accentHex)) {
             SettingsDialogs.pickAccent(a, c.accentHex) { hex -> save { it.copy(accentHex = hex) } }
         }
+        if (show("Surface opacity transparency", "${c.themeSurfaceOpacity}")) ui.slider(R.drawable.ic_palette, "Surface opacity", c.themeSurfaceOpacity, 35, 100, "%") { v -> saveLive { it.copy(themeSurfaceOpacity = v) } }
         if (show("Wallpaper blur", "strength liquid glass")) ui.slider(R.drawable.ic_sparkle, "Wallpaper blur strength", c.blurAmount, 0, 32, "px") { v -> saveLive { it.copy(blurAmount = v) } }
         if (show("Wallpaper scrim tint", "overlay clear dark")) ui.toggle(R.drawable.ic_palette, "Wallpaper scrim", "Keep off for a completely clear wallpaper", c.wallpaperScrimEnabled) { on -> save { it.copy(wallpaperScrimEnabled = on) } }
         if (c.wallpaperScrimEnabled && show("Wallpaper scrim opacity", "${c.wallpaperScrimOpacity}")) ui.slider(R.drawable.ic_palette, "Scrim opacity", c.wallpaperScrimOpacity, 0, 85, "%") { v -> saveLive { it.copy(wallpaperScrimOpacity = v) } }
@@ -89,6 +90,11 @@ object SettingsSections {
         if (show("Quick health button", "shield header shortcut")) ui.toggle(R.drawable.ic_shield, "Quick Health button", "Always accessible via edit mode or long-press", c.showQuickHealthButton) { on -> save { it.copy(showQuickHealthButton = on) } }
         if (show("Quick settings button", "gear header shortcut")) ui.toggle(R.drawable.ic_settings, "Quick Settings button", "Always accessible via edit mode or long-press", c.showQuickSettingsButton) { on -> save { it.copy(showQuickSettingsButton = on) } }
         if (show("Home clock", "time")) ui.toggle(R.drawable.ic_home, "Large home clock", null, c.showClock) { on -> save { it.copy(showClock = on) } }
+        if (show("Clock size", "${c.clockSizeSp}")) ui.slider(R.drawable.ic_home, "Clock size", c.clockSizeSp, 36, 80, "sp") { v -> saveLive { it.copy(clockSizeSp = v) } }
+        if (show("Clock alignment", c.clockAlign)) ui.action(R.drawable.ic_tune, "Clock alignment", t(c.clockAlign)) {
+            val vals = arrayOf("START", "CENTER", "END")
+            SettingsDialogs.pickOne(a, "Clock alignment", arrayOf("Left", "Center", "Right")) { i -> save { it.copy(clockAlign = vals[i]) } }
+        }
         if (show("Show app labels", "names")) ui.toggle(R.drawable.ic_home, "App labels", null, c.showLabels) { on -> save { it.copy(showLabels = on) } }
         if (show("Lock workspace", "prevent edits")) ui.toggle(R.drawable.ic_shield, "Lock workspace", "Prevent accidental moves (quick-action bubble stays active)", c.workspaceLocked) { on -> save { it.copy(workspaceLocked = on) } }
 
@@ -167,8 +173,13 @@ object SettingsSections {
         if (show("Two-finger swipe", t(c.twoFingerSwipeAction))) ui.action(R.drawable.ic_gesture, "Two-finger swipe", t(c.twoFingerSwipeAction)) { SettingsDialogs.pickGesture(a, "Two-finger swipe action") { act -> save { it.copy(twoFingerSwipeAction = act) } } }
         if (show("Pinch in gesture", t(c.pinchInAction))) ui.action(R.drawable.ic_gesture, "Pinch inward", t(c.pinchInAction)) { SettingsDialogs.pickGesture(a, "Pinch in action") { act -> save { it.copy(pinchInAction = act) } } }
         if (show("Animation duration speed", "${c.animDurationMs}")) ui.slider(R.drawable.ic_tune, "Spring animation speed", c.animDurationMs, 0, 400, "ms") { v -> saveLive { it.copy(animDurationMs = v) } }
+        if (show("Spring intensity bounce", "${c.motionIntensity}")) ui.slider(R.drawable.ic_sparkle, "Spring intensity", c.motionIntensity, 50, 150, "%") { v -> saveLive { it.copy(motionIntensity = v) } }
+        if (show("Spring damping smooth", "${c.springDamping}")) ui.slider(R.drawable.ic_tune, "Spring damping", c.springDamping, 40, 100, "%") { v -> saveLive { it.copy(springDamping = v) } }
         if (show("Reduced motion accessibility", "disable")) ui.toggle(R.drawable.ic_tune, "Reduced motion", "Disable springs and blur transitions", c.reducedMotion) { on -> save { it.copy(reducedMotion = on) } }
         if (show("Haptic feedback", "vibration")) ui.toggle(R.drawable.ic_gesture, "Haptic feedback", "Tactile cues for snaps, tabs, folders, and gestures", c.hapticEnabled) { on -> save { it.copy(hapticEnabled = on) } }
+        if (show("Accessibility screen lock", "double tap no shizuku")) ui.action(R.drawable.ic_shield, "Screen lock without Shizuku", if (dev.keel.launcher.core.system.KeelAccessibilityService.isConnected()) "Enabled (biometric safe)" else "Tap to enable in Accessibility") {
+            try { a.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } catch (_: Exception) { }
+        }
 
         // 8. Notifications
         ui.section("Notifications")
@@ -206,6 +217,11 @@ object SettingsSections {
         if (show("Health setup", "wizard")) ui.action(R.drawable.ic_shield, "Keel health & help", "$shizukuText · Home role & battery") { a.startActivity(Intent(a, HealthActivity::class.java)) }
         if (show("OEM troubleshoot", "hyperos")) ui.action(R.drawable.ic_tune, "OEM troubleshooting", "Restrictions and reversible Shizuku fixes") { a.startActivity(Intent(a, TroubleshootActivity::class.java)) }
         if (show("Developer overlay", "debug")) ui.toggle(R.drawable.ic_info, "Developer overlay", null, c.devOverlay) { on -> save { it.copy(devOverlay = on) } }
+        if (show("Restore previous config", "rollback last good")) ui.action(R.drawable.ic_backup, "Restore last valid config", "Roll back to your previous saved layout", showChevron = false) {
+            val restored = dev.keel.launcher.core.healer.ConfigStore(a).restoreLastGood()
+            if (restored != null) { applyExact(restored); Toast.makeText(a, "Restored previous valid config", Toast.LENGTH_SHORT).show() }
+            else Toast.makeText(a, "No previous config snapshot found", Toast.LENGTH_SHORT).show()
+        }
         if (show("Reset defaults", "wipe")) ui.action(R.drawable.ic_close, "Reset to defaults", "Restores clean Keel configuration", showChevron = false) { applyExact(KeelConfig()); Toast.makeText(a, "Reset complete", Toast.LENGTH_SHORT).show() }
         ui.action(R.drawable.ic_info, "Keel Launcher $version", adaptText, showChevron = false) {}
     }

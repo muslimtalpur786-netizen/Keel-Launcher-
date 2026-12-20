@@ -23,8 +23,11 @@ import dev.keel.launcher.core.health.Check
 import dev.keel.launcher.core.health.DebugReport
 import dev.keel.launcher.core.health.HealthChecks
 import dev.keel.launcher.core.health.Status
+import dev.keel.launcher.core.mind.OneMind
 import dev.keel.launcher.core.shizuku.ShizukuBridge
+import dev.keel.launcher.core.shizuku.ShizukuSnapshotStore
 import dev.keel.launcher.core.shizuku.ShizukuStatus
+import dev.keel.launcher.core.theme.ThemeEngine
 import dev.keel.launcher.home.HomeActivity
 import dev.keel.launcher.settings.KeelSettingsActivity
 import java.util.concurrent.Executors
@@ -108,6 +111,7 @@ class HealthActivity : Activity() {
         btn.text = "Applying ${ids.size} Shizuku fixes…"
         executor.execute {
             val summary = ShizukuBridge.runBatch(ids, packageName)
+            ids.forEach { ShizukuSnapshotStore.recordApplied(this, it, "Batch fix") }
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
                 busy = false
@@ -124,7 +128,12 @@ class HealthActivity : Activity() {
     }
 
     private fun render() {
-        findViewById<TextView>(R.id.deviceInfo).text = profile.summary()
+        val cfg = OneMind.config()
+        val p = ThemeEngine.applyActivityTheme(this, findViewById(R.id.healthRoot), findViewById(R.id.healthContent), cfg)
+        findViewById<TextView>(R.id.deviceInfo).apply {
+            text = profile.summary()
+            setTextColor(p.textDim)
+        }
         val safe = guard.isSafeMode
         val safeInfo = findViewById<TextView>(R.id.safeInfo)
         safeInfo.visibility = if (safe) View.VISIBLE else View.GONE
@@ -141,15 +150,16 @@ class HealthActivity : Activity() {
 
         val list = findViewById<LinearLayout>(R.id.list)
         list.removeAllViews()
-        HealthChecks.run(this, profile).forEach { list.addView(row(list, it)) }
+        HealthChecks.run(this, profile).forEach { list.addView(row(list, it, p)) }
         if (animateInitial) {
             animateInitial = false
-            KeelAnimator.staggerChildren(list, reducedMotion = false, stepDelayMs = 26L)
+            KeelAnimator.staggerChildren(list, reducedMotion = cfg.reducedMotion, stepDelayMs = 26L)
         }
     }
 
-    private fun row(parent: LinearLayout, check: Check): View {
+    private fun row(parent: LinearLayout, check: Check, p: dev.keel.launcher.core.theme.KeelPalette): View {
         val view = layoutInflater.inflate(R.layout.item_check, parent, false)
+        view.background = ThemeEngine.cardSurface(this, p, 18f)
         val badgeView = view.findViewById<TextView>(R.id.checkStatus)
         val (label, colorRes) = when (check.status) {
             Status.OK -> "OK" to R.color.keel_green
@@ -158,8 +168,8 @@ class HealthActivity : Activity() {
         }
         badgeView.text = label
         badgeView.setTextColor(ContextCompat.getColor(this, colorRes))
-        view.findViewById<TextView>(R.id.checkTitle).text = check.title
-        view.findViewById<TextView>(R.id.checkDetail).text = check.detail
+        view.findViewById<TextView>(R.id.checkTitle).apply { text = check.title; setTextColor(p.text) }
+        view.findViewById<TextView>(R.id.checkDetail).apply { text = check.detail; setTextColor(p.textDim) }
         val fix = view.findViewById<Button>(R.id.checkFix)
         if (check.status != Status.OK && (check.fixIntents.isNotEmpty() || check.shizukuCommand != null)) {
             fix.visibility = View.VISIBLE
@@ -169,6 +179,7 @@ class HealthActivity : Activity() {
                     fix.isEnabled = false
                     executor.execute {
                         val res = ShizukuBridge.run(cmd, packageName)
+                        if (res.ok) ShizukuSnapshotStore.recordApplied(this, cmd, check.title)
                         runOnUiThread {
                             if (isDestroyed || isFinishing) return@runOnUiThread
                             fix.isEnabled = true

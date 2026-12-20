@@ -99,4 +99,30 @@ class KeelConfigTest {
         }
         assertEquals("AMOLED", legacyV3?.themeMode)
     }
+
+    @Test fun nexus40FieldsRoundTripAndClamp() {
+        val custom = KeelConfig(
+            showDate = false,
+            clockSizeSp = 68,
+            clockAlign = "CENTER",
+            themeMode = "TRANSPARENT",
+            themeSurfaceOpacity = 62,
+            motionIntensity = 125,
+            springDamping = 64,
+            dockSwipeUpAction = "SEARCH",
+            quickLaunchAppPkg = "com.example.cam",
+            longPressAction = "STUDIO",
+        )
+        assertEquals(custom, KeelConfig.fromJson(custom.toJson()))
+
+        val clamped = KeelConfig.fromJson(
+            """{"v":3,"dock":[],"clockSizeSp":120,"clockAlign":"INVALID","themeMode":"MINIMAL","themeSurfaceOpacity":10,"motionIntensity":500,"springDamping":5}""",
+        )
+        assertEquals(80, clamped?.clockSizeSp)
+        assertEquals("START", clamped?.clockAlign)
+        assertEquals("MINIMAL", clamped?.themeMode)
+        assertEquals(35, clamped?.themeSurfaceOpacity)
+        assertEquals(150, clamped?.motionIntensity)
+        assertEquals(40, clamped?.springDamping)
+    }
 }

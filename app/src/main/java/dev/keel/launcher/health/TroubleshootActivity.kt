@@ -18,11 +18,14 @@ import dev.keel.launcher.core.compat.DeviceProfile
 import dev.keel.launcher.core.compat.NavigationDiagnostics
 import dev.keel.launcher.core.health.TroubleshootDetector
 import dev.keel.launcher.core.health.TroubleshootItem
+import dev.keel.launcher.core.mind.OneMind
 import dev.keel.launcher.core.shizuku.ShizukuBridge
 import dev.keel.launcher.core.shizuku.ShizukuConnectionPrompt
 import dev.keel.launcher.core.shizuku.ShizukuExecutor
+import dev.keel.launcher.core.shizuku.ShizukuSnapshotStore
 import dev.keel.launcher.core.shizuku.ShizukuStatus
 import dev.keel.launcher.core.shizuku.ShizukuStatusMonitor
+import dev.keel.launcher.core.theme.ThemeEngine
 import java.util.concurrent.Executors
 
 /** Dedicated troubleshooting dashboard with honest navigation diagnostics & background-safe Shizuku fix cards. */
@@ -70,6 +73,7 @@ class TroubleshootActivity : Activity() {
             btn.text = "Applying ${toRun.size} fixes…"
             executor.execute {
                 val summary = ShizukuBridge.runBatch(toRun, packageName)
+                toRun.forEach { id -> ShizukuSnapshotStore.recordApplied(this, id, "Troubleshoot fix") }
                 runOnUiThread {
                     if (isDestroyed || isFinishing) return@runOnUiThread
                     busy = false
@@ -108,15 +112,20 @@ class TroubleshootActivity : Activity() {
     }
 
     private fun render() {
+        val cfg = OneMind.config()
+        val p = ThemeEngine.applyActivityTheme(this, findViewById(R.id.troubleshootRoot), findViewById(R.id.troubleshootContent), cfg)
         val status = ShizukuBridge.status()
         val diag = NavigationDiagnostics.inspect(this, profile)
-        findViewById<TextView>(R.id.shizukuStatus).text = buildString {
-            appendLine(when (status) {
-                ShizukuStatus.READY -> "Shizuku: Connected & authorized"
-                ShizukuStatus.NEEDS_PERMISSION -> "Shizuku: Running — permission needed"
-                ShizukuStatus.NOT_RUNNING -> "Shizuku: Not running (optional)"
-            })
-            append("Navigation: ${diag.statusLabel} — ${diag.detail}")
+        findViewById<TextView>(R.id.shizukuStatus).apply {
+            setTextColor(p.textDim)
+            text = buildString {
+                appendLine(when (status) {
+                    ShizukuStatus.READY -> "Shizuku: Connected & authorized"
+                    ShizukuStatus.NEEDS_PERMISSION -> "Shizuku: Running — permission needed"
+                    ShizukuStatus.NOT_RUNNING -> "Shizuku: Not running (optional)"
+                })
+                append("Navigation: ${diag.statusLabel} — ${diag.detail}")
+            }
         }
 
         val pm = getSystemService(PowerManager::class.java)
@@ -133,9 +142,10 @@ class TroubleshootActivity : Activity() {
         list.removeAllViews()
         lastItems.forEach { item ->
             val row = layoutInflater.inflate(R.layout.item_check, list, false)
-            row.findViewById<TextView>(R.id.checkTitle).text = item.title
+            row.background = ThemeEngine.cardSurface(this, p, 18f)
+            row.findViewById<TextView>(R.id.checkTitle).apply { text = item.title; setTextColor(p.text) }
             row.findViewById<TextView>(R.id.checkStatus).text = "Fixable"
-            row.findViewById<TextView>(R.id.checkDetail).text = item.reason
+            row.findViewById<TextView>(R.id.checkDetail).apply { text = item.reason; setTextColor(p.textDim) }
             val fixBtn = row.findViewById<Button>(R.id.checkFix)
             fixBtn.visibility = View.VISIBLE
             fixBtn.setOnClickListener {
@@ -143,6 +153,7 @@ class TroubleshootActivity : Activity() {
                 fixBtn.isEnabled = false
                 executor.execute {
                     val res = ShizukuExecutor.execute(item.commandId, packageName)
+                    if (res.ok) ShizukuSnapshotStore.recordApplied(this, item.commandId, item.title)
                     runOnUiThread {
                         if (isDestroyed || isFinishing) return@runOnUiThread
                         fixBtn.isEnabled = true
@@ -155,7 +166,7 @@ class TroubleshootActivity : Activity() {
         }
         if (animateInitial) {
             animateInitial = false
-            KeelAnimator.staggerChildren(list, reducedMotion = false, stepDelayMs = 28L)
+            KeelAnimator.staggerChildren(list, reducedMotion = cfg.reducedMotion, stepDelayMs = 28L)
         }
     }
 }

@@ -1,5 +1,6 @@
 package dev.keel.launcher.core.theme
 
+import android.app.Activity
 import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -27,13 +28,13 @@ data class KeelPalette(
     val isGlass: Boolean = false,
     val specularTop: Int = 0x33FFFFFF,
     val specularRim: Int = 0x44FFFFFF,
+    val surfaceOpacityPct: Int = 85,
 )
 
 /**
- * Central offline Liquid Glass & Material 3 theming engine.
- * Styles dock, search bar, folders, popup bubbles, drawer tabs, and settings cards cohesively
- * with multi-stop translucent specular gradients and 1dp highlight rims.
- * Blur is applied strictly to backdrop layers and the system wallpaper — NEVER home app icons.
+ * Central offline Universal Theme Runtime for KEEL NEXUS 4.0.
+ * Supports 9 cohesive modes including Minimal and Transparent, global surface opacity,
+ * accessible contrast text selection, and wallpaper-only blur (never blurs icons/widgets).
  */
 object ThemeEngine {
     val ACCENT_PRESETS = listOf(
@@ -53,103 +54,75 @@ object ThemeEngine {
         } else customAccent
         val alphaPct = config.drawerAlpha.coerceIn(35, 100) / 100f
         val drawerA = (alphaPct * 255).toInt()
+        val opPct = config.themeSurfaceOpacity.coerceIn(35, 100)
 
         val base = when (mode) {
             ThemeMode.AMOLED -> KeelPalette(
-                bg = withAlpha(0x000000, maxOf(drawerA, 224)),
-                surface = 0xFF000000.toInt(),
-                card = 0xF2121216.toInt(),
-                border = withAlpha(0xFFFFFF, 0x1A),
-                text = 0xFFF8FAFC.toInt(),
-                textDim = 0xFF9CA3B4.toInt(),
-                accent = customAccent,
-                onAccent = 0xFF09090B.toInt(),
-                isGlass = false,
-                specularTop = 0x10FFFFFF,
-                specularRim = 0x1EFFFFFF,
+                bg = withAlpha(0x000000, maxOf(drawerA, 224)), surface = 0xFF000000.toInt(), card = 0xF2121216.toInt(),
+                border = withAlpha(0xFFFFFF, 0x1A), text = 0xFFF8FAFC.toInt(), textDim = 0xFF9CA3B4.toInt(),
+                accent = customAccent, onAccent = ThemeTokens.readableOn(customAccent), isGlass = false,
+                specularTop = 0x10FFFFFF, specularRim = 0x1EFFFFFF, surfaceOpacityPct = opPct,
             )
             ThemeMode.MATERIAL_YOU -> {
                 val n1 = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     try { ctx.getColor(android.R.color.system_neutral1_900) } catch (_: Exception) { 0xFF111520.toInt() }
                 } else 0xFF111520.toInt()
                 KeelPalette(
-                    bg = withAlpha(n1 and 0xFFFFFF, (drawerA * 0.88f).toInt().coerceIn(95, 224)),
-                    surface = n1,
-                    card = withAlpha(lighten(n1, 0.11f), 0xCE),
-                    border = withAlpha(0xFFFFFF, 0x22),
-                    text = 0xFFF8FAFC.toInt(),
-                    textDim = 0xFFC2CBE0.toInt(),
-                    accent = dynamicAccent,
-                    onAccent = 0xFF0E1330.toInt(),
-                    isGlass = true,
-                    specularTop = 0x26FFFFFF,
-                    specularRim = 0x36FFFFFF,
+                    bg = withAlpha(n1 and 0xFFFFFF, (drawerA * 0.88f).toInt().coerceIn(95, 224)), surface = n1,
+                    card = withAlpha(blend(n1, Color.WHITE, 0.11f), ThemeTokens.scaleAlpha(0xCE, opPct)),
+                    border = withAlpha(0xFFFFFF, 0x22), text = 0xFFF8FAFC.toInt(), textDim = 0xFFC2CBE0.toInt(),
+                    accent = dynamicAccent, onAccent = ThemeTokens.readableOn(dynamicAccent), isGlass = true,
+                    specularTop = 0x26FFFFFF, specularRim = 0x36FFFFFF, surfaceOpacityPct = opPct,
                 )
             }
             ThemeMode.LIQUID_GLASS -> KeelPalette(
-                bg = withAlpha(0x0E162B, (drawerA * 0.72f).toInt().coerceIn(78, 188)),
-                surface = 0xCC0B1222.toInt(),
-                card = 0x6E263A60.toInt(),
-                border = withAlpha(0xFFFFFF, 0x42),
-                text = 0xFFFFFFFF.toInt(),
-                textDim = 0xFFDCE8FF.toInt(),
-                accent = customAccent,
-                onAccent = 0xFF0A1020.toInt(),
-                isGlass = true,
-                specularTop = 0x52FFFFFF,
-                specularRim = 0x68FFFFFF,
+                bg = withAlpha(0x0E162B, (drawerA * 0.72f).toInt().coerceIn(78, 188)), surface = 0xCC0B1222.toInt(),
+                card = withAlpha(0x263A60, ThemeTokens.scaleAlpha(0x7E, opPct)), border = withAlpha(0xFFFFFF, 0x42),
+                text = 0xFFFFFFFF.toInt(), textDim = 0xFFDCE8FF.toInt(), accent = customAccent,
+                onAccent = ThemeTokens.readableOn(customAccent), isGlass = true,
+                specularTop = 0x52FFFFFF, specularRim = 0x68FFFFFF, surfaceOpacityPct = opPct,
             )
             ThemeMode.FROSTED -> KeelPalette(
-                bg = withAlpha(0x131B2E, (drawerA * 0.80f).toInt().coerceIn(88, 206)),
-                surface = 0xE2101727.toInt(),
-                card = 0x8F202D48.toInt(),
-                border = withAlpha(0xFFFFFF, 0x30),
-                text = 0xFFF8FAFC.toInt(),
-                textDim = 0xFFC4D1E6.toInt(),
-                accent = customAccent,
-                onAccent = 0xFF0E1330.toInt(),
-                isGlass = true,
-                specularTop = 0x38FFFFFF,
-                specularRim = 0x4CFFFFFF,
+                bg = withAlpha(0x131B2E, (drawerA * 0.80f).toInt().coerceIn(88, 206)), surface = 0xE2101727.toInt(),
+                card = withAlpha(0x202D48, ThemeTokens.scaleAlpha(0xA4, opPct)), border = withAlpha(0xFFFFFF, 0x30),
+                text = 0xFFF8FAFC.toInt(), textDim = 0xFFC4D1E6.toInt(), accent = customAccent,
+                onAccent = ThemeTokens.readableOn(customAccent), isGlass = true,
+                specularTop = 0x38FFFFFF, specularRim = 0x4CFFFFFF, surfaceOpacityPct = opPct,
             )
             ThemeMode.MONOCHROME -> KeelPalette(
-                bg = withAlpha(0x09090C, (drawerA * 0.90f).toInt().coerceIn(115, 226)),
-                surface = 0xFF09090C.toInt(),
-                card = 0xD817171B.toInt(),
-                border = withAlpha(0xFFFFFF, 0x26),
-                text = 0xFFFFFFFF.toInt(),
-                textDim = 0xFFD4D4D8.toInt(),
-                accent = 0xFFF1F5F9.toInt(),
-                onAccent = 0xFF09090B.toInt(),
-                isGlass = false,
-                specularTop = 0x1AFFFFFF,
-                specularRim = 0x30FFFFFF,
+                bg = withAlpha(0x09090C, (drawerA * 0.90f).toInt().coerceIn(115, 226)), surface = 0xFF09090C.toInt(),
+                card = withAlpha(0x17171B, ThemeTokens.scaleAlpha(0xE8, opPct)), border = withAlpha(0xFFFFFF, 0x26),
+                text = 0xFFFFFFFF.toInt(), textDim = 0xFFD4D4D8.toInt(), accent = 0xFFF1F5F9.toInt(),
+                onAccent = 0xFF09090B.toInt(), isGlass = false,
+                specularTop = 0x1AFFFFFF, specularRim = 0x30FFFFFF, surfaceOpacityPct = opPct,
             )
             ThemeMode.PIXEL -> KeelPalette(
-                bg = withAlpha(0x121722, (drawerA * 0.85f).toInt().coerceIn(100, 214)),
-                surface = 0xFF12151E.toInt(),
-                card = 0xC41D2434.toInt(),
-                border = withAlpha(0xFFFFFF, 0x22),
-                text = 0xFFF4F6FA.toInt(),
-                textDim = 0xFFBCC7D8.toInt(),
-                accent = dynamicAccent,
-                onAccent = 0xFF0E1330.toInt(),
-                isGlass = true,
-                specularTop = 0x2AFFFFFF,
-                specularRim = 0x3CFFFFFF,
+                bg = withAlpha(0x121722, (drawerA * 0.85f).toInt().coerceIn(100, 214)), surface = 0xFF12151E.toInt(),
+                card = withAlpha(0x1D2434, ThemeTokens.scaleAlpha(0xD2, opPct)), border = withAlpha(0xFFFFFF, 0x22),
+                text = 0xFFF4F6FA.toInt(), textDim = 0xFFBCC7D8.toInt(), accent = dynamicAccent,
+                onAccent = ThemeTokens.readableOn(dynamicAccent), isGlass = true,
+                specularTop = 0x2AFFFFFF, specularRim = 0x3CFFFFFF, surfaceOpacityPct = opPct,
+            )
+            ThemeMode.MINIMAL -> KeelPalette(
+                bg = withAlpha(0x111214, (drawerA * 0.88f).toInt().coerceIn(110, 232)), surface = 0xFF111214.toInt(),
+                card = withAlpha(0x1A1B1E, ThemeTokens.scaleAlpha(0xEC, opPct)), border = withAlpha(0xFFFFFF, 0x14),
+                text = 0xFFF5F5F7.toInt(), textDim = 0xFFA1A1AA.toInt(), accent = customAccent,
+                onAccent = ThemeTokens.readableOn(customAccent), isGlass = false,
+                specularTop = 0x0CFFFFFF, specularRim = 0x1AFFFFFF, surfaceOpacityPct = opPct,
+            )
+            ThemeMode.TRANSPARENT -> KeelPalette(
+                bg = withAlpha(0x0A0A0D, (drawerA * 0.48f).toInt().coerceIn(48, 148)), surface = 0x660A0A0D,
+                card = withAlpha(0x16161B, ThemeTokens.scaleAlpha(0x52, opPct)), border = withAlpha(0xFFFFFF, 0x2C),
+                text = 0xFFFFFFFF.toInt(), textDim = 0xFFE4E4E7.toInt(), accent = customAccent,
+                onAccent = ThemeTokens.readableOn(customAccent), isGlass = true,
+                specularTop = 0x28FFFFFF, specularRim = 0x3EFFFFFF, surfaceOpacityPct = opPct,
             )
             ThemeMode.ADAPTIVE -> KeelPalette(
-                bg = withAlpha(0x101014, (drawerA * 0.80f).toInt().coerceIn(88, 206)),
-                surface = 0xFF0E0E12.toInt(),
-                card = 0xB21C1C22.toInt(),
-                border = withAlpha(0xFFFFFF, 0x28),
-                text = 0xFFF4F7FC.toInt(),
-                textDim = 0xFFB8C5DD.toInt(),
-                accent = customAccent,
-                onAccent = 0xFF0E1330.toInt(),
-                isGlass = true,
-                specularTop = 0x32FFFFFF,
-                specularRim = 0x44FFFFFF,
+                bg = withAlpha(0x101014, (drawerA * 0.80f).toInt().coerceIn(88, 206)), surface = 0xFF0E0E12.toInt(),
+                card = withAlpha(0x1C1C22, ThemeTokens.scaleAlpha(0xC8, opPct)), border = withAlpha(0xFFFFFF, 0x28),
+                text = 0xFFF4F7FC.toInt(), textDim = 0xFFB8C5DD.toInt(), accent = customAccent,
+                onAccent = ThemeTokens.readableOn(customAccent), isGlass = true,
+                specularTop = 0x32FFFFFF, specularRim = 0x44FFFFFF, surfaceOpacityPct = opPct,
             )
         }
         return if (config.highContrast) {
@@ -157,13 +130,27 @@ object ThemeEngine {
         } else base
     }
 
-    /** Multi-layer optical Liquid Glass surface with translucent tint, top sheen & whisper-thin specular rim. */
+    /** Applies the active global theme consistently to secondary activities (Settings, Health, Troubleshoot). */
+    fun applyActivityTheme(activity: Activity, root: View, surfaceFrame: View, config: KeelConfig): KeelPalette {
+        val p = resolve(activity, config)
+        if (p.isGlass) {
+            surfaceFrame.background = drawerBackdropDrawable(p)
+            root.setBackgroundColor(Color.TRANSPARENT)
+            applyWallpaperBlur(activity.window, config.blurAmount, config.reducedMotion)
+        } else {
+            surfaceFrame.setBackgroundColor(p.surface)
+            root.setBackgroundColor(p.surface)
+            applyWallpaperBlur(activity.window, 0, true)
+        }
+        return p
+    }
+
     fun glassSurface(
         ctx: Context,
         palette: KeelPalette,
         radiusDp: Float,
         tintRgb: Int = palette.card and 0xFFFFFF,
-        fillAlpha: Int = if (palette.isGlass) 0x86 else 0xDE,
+        fillAlpha: Int = ThemeTokens.scaleAlpha(if (palette.isGlass) 0x8C else 0xDE, palette.surfaceOpacityPct),
         strokeColor: Int = palette.specularRim,
         edgeToEdge: Boolean = false,
     ): Drawable {
@@ -173,7 +160,6 @@ object ThemeEngine {
         val topTint = blend(withAlpha(tintRgb, fillAlpha), palette.specularTop, if (palette.isGlass) 0.30f else 0.08f)
         val midTint = withAlpha(tintRgb, fillAlpha)
         val bottomTint = withAlpha(blend(tintRgb, 0x050912, 0.22f), (fillAlpha * 1.05f).toInt().coerceIn(0, 246))
-
         val body = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(topTint, midTint, bottomTint)).apply {
             cornerRadii = radii
             setStroke((0.8f * d).toInt().coerceAtLeast(1), strokeColor)
@@ -181,34 +167,28 @@ object ThemeEngine {
         val sheen = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(withAlpha(0xFFFFFF, if (palette.isGlass) 0x3A else 0x0C), Color.TRANSPARENT),
-        ).apply {
-            cornerRadii = radii
-        }
+        ).apply { cornerRadii = radii }
         return LayerDrawable(arrayOf(body, sheen)).apply {
             val inset = (1 * d).toInt().coerceAtLeast(1)
             setLayerInset(1, inset, inset, inset, (radiusDp * 0.48f * d).toInt().coerceAtLeast(inset))
         }
     }
 
-    /** Unified frosted glass aesthetic shared by dock, search bars, popup bubbles & pills. */
     fun glassPillBackground(ctx: Context, config: KeelConfig, palette: KeelPalette, radiusDp: Float = 28f, edgeToEdge: Boolean = false): Drawable {
-        val (fillAlpha, stroke) = when (config.dockStyle) {
+        val (baseAlpha, stroke) = when (config.dockStyle) {
             "TRANSPARENT" -> 0x30 to withAlpha(0xFFFFFF, 0x24)
             "AMOLED" -> 0xDC to withAlpha(0xFFFFFF, 0x22)
             "SOLID" -> 0xEC to withAlpha(0xFFFFFF, 0x22)
-            else -> (if (palette.isGlass) 0x7A else 0xC8) to palette.specularRim
+            else -> (if (palette.isGlass) 0x86 else 0xCC) to palette.specularRim
         }
-        return glassSurface(ctx, palette, radiusDp, palette.card and 0xFFFFFF, fillAlpha, stroke, edgeToEdge)
+        return glassSurface(ctx, palette, radiusDp, palette.card and 0xFFFFFF, ThemeTokens.scaleAlpha(baseAlpha, palette.surfaceOpacityPct), stroke, edgeToEdge)
     }
 
-    /** Circular optical surface for Home header buttons matching the dock & At a Glance pill. */
     fun iconBtnSurface(ctx: Context, palette: KeelPalette): Drawable =
-        glassSurface(ctx, palette, 24f, palette.card and 0xFFFFFF, if (palette.isGlass) 0x7E else 0xC8, palette.specularRim)
+        glassSurface(ctx, palette, 24f, palette.card and 0xFFFFFF, ThemeTokens.scaleAlpha(if (palette.isGlass) 0x84 else 0xC8, palette.surfaceOpacityPct), palette.specularRim)
 
     fun dockBackground(ctx: Context, config: KeelConfig, palette: KeelPalette): Drawable {
-        if (config.dockStyle == "TRANSPARENT" && !config.showDockBg) {
-            return GradientDrawable().apply { setColor(Color.TRANSPARENT) }
-        }
+        if (config.dockStyle == "TRANSPARENT" && !config.showDockBg) return GradientDrawable().apply { setColor(Color.TRANSPARENT) }
         return glassPillBackground(ctx, config, palette, config.dockRadiusDp.coerceIn(0, 64).toFloat(), edgeToEdge = config.dockEdgeToEdge)
     }
 
@@ -219,27 +199,25 @@ object ThemeEngine {
         if (pct <= 0) return null
         val rgb = parseColor(config.wallpaperScrimColorHex, Color.BLACK) and 0xFFFFFF
         val baseAlpha = (pct / 100f) * 255f
-        val topA = (baseAlpha * 0.85f).toInt().coerceIn(0, 220)
-        val midA = (baseAlpha * 0.45f).toInt().coerceIn(0, 180)
-        val botA = baseAlpha.toInt().coerceIn(0, 220)
         return GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(withAlpha(rgb, topA), withAlpha(rgb, midA), withAlpha(rgb, botA)),
+            intArrayOf(
+                withAlpha(rgb, (baseAlpha * 0.85f).toInt().coerceIn(0, 220)),
+                withAlpha(rgb, (baseAlpha * 0.45f).toInt().coerceIn(0, 180)),
+                withAlpha(rgb, baseAlpha.toInt().coerceIn(0, 220)),
+            ),
         )
     }
 
-    /** Translucent frosted gradient for app drawer backdrop so live blurred wallpaper stays visible without blue wash. */
     fun drawerBackdropDrawable(palette: KeelPalette): Drawable {
-        val top = withAlpha(palette.bg and 0xFFFFFF, (Color.alpha(palette.bg) * 0.85f).toInt().coerceIn(58, 232))
-        val bottom = withAlpha(blend(palette.bg and 0xFFFFFF, 0x08080A, 0.30f), Color.alpha(palette.bg).coerceIn(85, 242))
+        val top = withAlpha(palette.bg and 0xFFFFFF, (Color.alpha(palette.bg) * 0.85f).toInt().coerceIn(48, 232))
+        val bottom = withAlpha(blend(palette.bg and 0xFFFFFF, 0x08080A, 0.30f), Color.alpha(palette.bg).coerceIn(72, 242))
         return GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(top, bottom))
     }
 
-    /** Cohesive card surface for settings groups, modals & quick-action bubbles. */
     fun cardSurface(ctx: Context, palette: KeelPalette, radiusDp: Float = 24f): Drawable =
-        glassSurface(ctx, palette, radiusDp, palette.card and 0xFFFFFF, if (palette.isGlass) 0xB2 else 0xF0, palette.border)
+        glassSurface(ctx, palette, radiusDp, palette.card and 0xFFFFFF, ThemeTokens.scaleAlpha(if (palette.isGlass) 0xB8 else 0xF0, palette.surfaceOpacityPct), palette.border)
 
-    /** Configures wallpaper-backed window blur properly on Android 12–16 / HyperOS 3. Never blurs icons. */
     fun applyWallpaperBlur(window: Window, radiusPx: Int, reducedMotion: Boolean) {
         try {
             window.setFormat(PixelFormat.TRANSLUCENT)
@@ -251,19 +229,15 @@ object ThemeEngine {
                 window.setBackgroundBlurRadius(safeRadius)
                 if (safeRadius > 0) window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                val attrs = window.attributes
-                attrs.blurBehindRadius = safeRadius
-                window.attributes = attrs
+                window.attributes = window.attributes.apply { blurBehindRadius = safeRadius }
             } catch (_: Exception) { }
         }
     }
 
-    /** Defensively clears any RenderEffect so home icons and widgets stay crisp at all times. */
     fun clearBlur(target: View) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) target.setRenderEffect(null)
     }
 
-    /** Safe Android 12+ RenderEffect blur strictly for dedicated backdrop views (NEVER icon/widget trees). */
     fun applyBackdropBlur(backdropOnly: View, radiusPx: Int, reducedMotion: Boolean) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             backdropOnly.setRenderEffect(
@@ -275,23 +249,7 @@ object ThemeEngine {
         }
     }
 
-    fun withAlpha(colorOrRgb: Int, alpha: Int): Int =
-        (alpha.coerceIn(0, 255) shl 24) or (colorOrRgb and 0xFFFFFF)
-
-    fun parseColor(hex: String, fallback: Int): Int = try {
-        Color.parseColor(hex)
-    } catch (_: Exception) { fallback }
-
-    fun blend(a: Int, b: Int, ratio: Float): Int {
-        val t = ratio.coerceIn(0f, 1f)
-        val inv = 1f - t
-        return Color.argb(
-            (Color.alpha(a) * inv + Color.alpha(b) * t).toInt(),
-            (Color.red(a) * inv + Color.red(b) * t).toInt(),
-            (Color.green(a) * inv + Color.green(b) * t).toInt(),
-            (Color.blue(a) * inv + Color.blue(b) * t).toInt(),
-        )
-    }
-
-    private fun lighten(color: Int, amount: Float): Int = blend(color, Color.WHITE, amount)
+    fun withAlpha(colorOrRgb: Int, alpha: Int): Int = ThemeTokens.withAlpha(colorOrRgb, alpha)
+    fun parseColor(hex: String, fallback: Int): Int = try { Color.parseColor(hex) } catch (_: Exception) { fallback }
+    fun blend(a: Int, b: Int, ratio: Float): Int = ThemeTokens.blendArgb(a, b, ratio)
 }

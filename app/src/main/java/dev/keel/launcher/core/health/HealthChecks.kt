@@ -30,6 +30,7 @@ object HealthChecks {
         add(defaultHome(ctx))
         add(navigation(ctx, profile))
         add(shizukuCheck())
+        add(accessibilityLockCheck())
         add(notificationsCheck(ctx))
         add(battery(ctx, profile))
         add(animations(ctx))
@@ -100,6 +101,17 @@ object HealthChecks {
             ShizukuStatus.NOT_RUNNING -> Status.INFO to "Optional: start Shizuku via Wireless Debugging for one-tap fixes."
         }
         return Check(title = "Shizuku bridge", status = status, detail = detail)
+    }
+
+    private fun accessibilityLockCheck(): Check {
+        val ready = dev.keel.launcher.core.system.KeelAccessibilityService.isConnected()
+        return Check(
+            title = "Screen lock gesture (no Shizuku)",
+            status = if (ready) Status.OK else Status.INFO,
+            detail = if (ready) "Keel Screen Lock active — double-tap locks safely with biometrics."
+            else "Optional: enable Keel Screen Lock in Accessibility for Shizuku-free double-tap lock.",
+            fixIntents = listOf(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)),
+        )
     }
 
     private fun notificationsCheck(ctx: Context): Check {

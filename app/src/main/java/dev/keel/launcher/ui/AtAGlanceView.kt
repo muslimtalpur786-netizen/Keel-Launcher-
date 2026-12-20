@@ -71,8 +71,9 @@ class AtAGlanceView @JvmOverloads constructor(
     }
 
     fun applyHeaderState(config: KeelConfig, btnBg: Drawable, healthBtn: View, settingsBtn: View) {
-        visibility = if (config.showAtAGlance) View.VISIBLE else View.GONE
-        setStatusChipVisible(config.showGlanceStatusChip)
+        val showHeaderDate = config.showAtAGlance && config.showDate
+        visibility = if (showHeaderDate) View.VISIBLE else View.GONE
+        setStatusChipVisible(showHeaderDate && config.showGlanceStatusChip)
         healthBtn.background = btnBg
         healthBtn.visibility = if (config.showQuickHealthButton) View.VISIBLE else View.GONE
         healthBtn.isClickable = config.showQuickHealthButton
@@ -82,7 +83,7 @@ class AtAGlanceView @JvmOverloads constructor(
         settingsBtn.isClickable = config.showQuickSettingsButton
         settingsBtn.isFocusable = config.showQuickSettingsButton
         (parent as? View)?.visibility =
-            if (config.showAtAGlance || config.showQuickHealthButton || config.showQuickSettingsButton) View.VISIBLE else View.GONE
+            if (showHeaderDate || config.showQuickHealthButton || config.showQuickSettingsButton) View.VISIBLE else View.GONE
     }
 
     fun refresh() {

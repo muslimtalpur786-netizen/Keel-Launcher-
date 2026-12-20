@@ -5,7 +5,7 @@ enum class GridPreset(val cols: Int, val rows: Int) {
     GRID_4X5(4, 5), GRID_4X6(4, 6), GRID_5X5(5, 5), GRID_5X6(5, 6), GRID_6X6(6, 6)
 }
 enum class SearchBarPlacement { BELOW_DOCK, ABOVE_DOCK, HIDDEN }
-enum class ThemeMode { ADAPTIVE, AMOLED, MATERIAL_YOU, FROSTED, LIQUID_GLASS, MONOCHROME, PIXEL }
+enum class ThemeMode { ADAPTIVE, AMOLED, MATERIAL_YOU, FROSTED, LIQUID_GLASS, MONOCHROME, PIXEL, MINIMAL, TRANSPARENT }
 enum class DockStyle { FROSTED, TRANSPARENT, AMOLED, SOLID }
 enum class DrawerAnim { SLIDE, FADE, SCALE }
 enum class PageIndicatorStyle { DOTS, LINE, HIDDEN }
@@ -18,7 +18,9 @@ enum class GestureAction(val label: String) {
     SEARCH("Open search"),
     SETTINGS("Open Keel settings"),
     NOTIFICATIONS("Open notifications"),
-    LOCK_SCREEN("Lock screen (Shizuku)"),
+    QUICK_SETTINGS("Open quick settings"),
+    LOCK_SCREEN("Lock screen"),
+    LAUNCH_APP("Launch chosen app"),
     HEALTH("Open Health & help"),
     TROUBLESHOOT("Open OEM troubleshoot"),
     OVERVIEW("Workspace overview"),

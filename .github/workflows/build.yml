@@ -51,7 +51,7 @@ jobs:
         with:
           tag_name: latest
           target_commitish: ${{ github.sha }}
-          name: "Keel Launcher 3.0.0-keel (API 36 · build ${{ github.run_number }})"
-          body: "Phase 02 build from commit ${{ github.sha }}. Clear wallpaper with opt-in scrim, clean minimal homescreen header (Settings & Health moved into edit bar), and async single-flight Shizuku lock action. Download KeelLauncher-debug.apk and install over your existing Keel Launcher."
+          name: "Keel Nexus 4.0.0-nexus (API 36 · build ${{ github.run_number }})"
+          body: "KEEL NEXUS 4.0 build from commit ${{ github.sha }}. Includes ONE MIND unified state hub, Universal Long-Press Customization Studio with live preview and Apply/Reset/Cancel rollback, Shizuku-free Accessibility screen lock, cached Flux Motion physics, Universal Theme Runtime across Health/Troubleshoot/Settings, MINIMAL & TRANSPARENT themes, clear wallpaper rendering, and Shizuku snapshot tracking. Download KeelLauncher-debug.apk and install over your existing Keel Launcher."
           make_latest: "true"
           files: KeelLauncher-debug.apk

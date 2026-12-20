@@ -78,27 +78,15 @@ class KeelSettingsActivity : Activity(), SettingsRenderer {
     }
 
     private fun installedVersion(): String = try {
-        packageManager.getPackageInfo(packageName, 0).versionName ?: "3.0.0-keel"
-    } catch (_: Exception) { "3.0.0-keel" }
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "4.0.0-nexus"
+    } catch (_: Exception) { "4.0.0-nexus" }
 
     private fun render() {
         val q = search.text.toString().trim().lowercase()
-        val p = ThemeEngine.resolve(this, config)
+        val p = ThemeEngine.applyActivityTheme(this, findViewById(R.id.settingsRoot), findViewById(R.id.settingsFrame), config)
         currentPalette = p
         currentGroup = null
         pendingSectionTitle = null
-
-        val frame = findViewById<View>(R.id.settingsFrame)
-        val rootView = findViewById<View>(R.id.settingsRoot)
-        if (p.isGlass) {
-            frame.background = ThemeEngine.drawerBackdropDrawable(p)
-            rootView.setBackgroundColor(Color.TRANSPARENT)
-            ThemeEngine.applyWallpaperBlur(window, config.blurAmount, config.reducedMotion)
-        } else {
-            frame.setBackgroundColor(p.surface)
-            rootView.setBackgroundColor(p.surface)
-            ThemeEngine.applyWallpaperBlur(window, 0, true)
-        }
         val scrimBase = if (p.isGlass) ThemeEngine.withAlpha(p.surface and 0xFFFFFF, 0xD8) else p.surface
         findViewById<View>(R.id.settingsNavScrim).background = GradientDrawable(
             GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(scrimBase, Color.TRANSPARENT),

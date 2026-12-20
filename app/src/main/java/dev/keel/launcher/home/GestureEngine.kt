@@ -2,6 +2,7 @@ package dev.keel.launcher.home
 
 import android.app.Activity
 import android.content.Intent
+import android.provider.Settings
 import android.view.View
 import android.widget.Toast
 import dev.keel.launcher.core.anim.KeelAnimator
@@ -13,13 +14,14 @@ import dev.keel.launcher.core.shizuku.ShizukuBridge
 import dev.keel.launcher.core.shizuku.ShizukuCommandId
 import dev.keel.launcher.core.shizuku.ShizukuExecutor
 import dev.keel.launcher.core.shizuku.ShizukuStatus
+import dev.keel.launcher.core.system.KeelAccessibilityService
 import dev.keel.launcher.health.HealthActivity
 import dev.keel.launcher.health.TroubleshootActivity
 import dev.keel.launcher.settings.KeelSettingsActivity
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Real configurable gesture dispatcher with haptic feedback, async single-flight Shizuku execution, and Activity transitions. */
+/** Unified gesture dispatcher with Shizuku-free Accessibility lock fallback, async single-flight Shizuku, and transitions. */
 object GestureEngine {
     private val bgExecutor = Executors.newSingleThreadExecutor()
     private val commandInFlight = AtomicBoolean(false)
@@ -34,7 +36,13 @@ object GestureEngine {
         else -> "$actionLabel failed: ${result.output}"
     }
 
-    /** Executes an allowlisted Shizuku command off the main thread, preventing duplicate taps and Activity leaks. */
+    /** Pure strategy resolver for double-tap-to-lock (JVM unit-testable). */
+    fun resolveLockStrategy(accessibilityReady: Boolean, shizukuReady: Boolean): String = when {
+        accessibilityReady -> "ACCESSIBILITY"
+        shizukuReady -> "SHIZUKU"
+        else -> "NEEDS_SETUP"
+    }
+
     fun runCommandAsync(
         activity: Activity,
         id: ShizukuCommandId,
@@ -62,9 +70,19 @@ object GestureEngine {
             } finally {
                 commandInFlight.set(false)
             }
-            if (!res.ok) {
-                val msg = formatShizukuFailure(actionLabel, res)
-                showToast(activity, msg)
+            if (!res.ok) showToast(activity, formatShizukuFailure(actionLabel, res))
+        }
+    }
+
+    private fun performLockScreen(activity: Activity) {
+        when (resolveLockStrategy(KeelAccessibilityService.isConnected(), ShizukuBridge.status() == ShizukuStatus.READY)) {
+            "ACCESSIBILITY" -> if (!KeelAccessibilityService.lockScreenNow()) {
+                showToast(activity, "Could not lock screen via Accessibility")
+            }
+            "SHIZUKU" -> runCommandAsync(activity, ShizukuCommandId.LOCK_SCREEN_SLEEP, "Lock screen")
+            else -> {
+                showToast(activity, "Enable Keel Screen Lock in Accessibility (no Shizuku needed)")
+                try { activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } catch (_: Exception) { }
             }
         }
     }
@@ -91,33 +109,34 @@ object GestureEngine {
         when (action) {
             GestureAction.APP_DRAWER -> onOpenDrawer(false)
             GestureAction.SEARCH -> onOpenDrawer(true)
-            GestureAction.SETTINGS -> {
-                activity.startActivity(Intent(activity, KeelSettingsActivity::class.java))
-                KeelAnimator.applyOpenTransition(activity)
-            }
-            GestureAction.HEALTH -> {
-                activity.startActivity(Intent(activity, HealthActivity::class.java))
-                KeelAnimator.applyOpenTransition(activity)
-            }
-            GestureAction.TROUBLESHOOT -> {
-                activity.startActivity(Intent(activity, TroubleshootActivity::class.java))
-                KeelAnimator.applyOpenTransition(activity)
-            }
+            GestureAction.SETTINGS -> { activity.startActivity(Intent(activity, KeelSettingsActivity::class.java)); KeelAnimator.applyOpenTransition(activity) }
+            GestureAction.HEALTH -> { activity.startActivity(Intent(activity, HealthActivity::class.java)); KeelAnimator.applyOpenTransition(activity) }
+            GestureAction.TROUBLESHOOT -> { activity.startActivity(Intent(activity, TroubleshootActivity::class.java)); KeelAnimator.applyOpenTransition(activity) }
             GestureAction.OVERVIEW -> onOverview()
+            GestureAction.QUICK_SETTINGS -> expandPanel(activity, "expandSettingsPanel", null) { onOpenDrawer(false) }
             GestureAction.NOTIFICATIONS -> {
                 if (ShizukuBridge.status() == ShizukuStatus.READY) {
                     runCommandAsync(activity, ShizukuCommandId.EXPAND_NOTIFICATIONS, "Notifications", silentOnUnavailable = true)
-                } else {
-                    try {
-                        val sb = activity.getSystemService("statusbar")
-                        sb?.javaClass?.getMethod("expandNotificationsPanel")?.invoke(sb)
-                    } catch (_: Exception) {
-                        onOpenDrawer(false)
-                    }
-                }
+                } else expandPanel(activity, "expandNotificationsPanel", null) { onOpenDrawer(false) }
             }
-            GestureAction.LOCK_SCREEN -> runCommandAsync(activity, ShizukuCommandId.LOCK_SCREEN_SLEEP, "Lock screen")
+            GestureAction.LOCK_SCREEN -> performLockScreen(activity)
+            GestureAction.LAUNCH_APP -> {
+                val target = config.quickLaunchAppPkg
+                val launch = if (target.isNotBlank()) activity.packageManager.getLaunchIntentForPackage(target) else null
+                if (launch != null) {
+                    try { activity.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { showToast(activity, "Can't launch app") }
+                } else showToast(activity, "Choose a gesture app in Settings")
+            }
             GestureAction.NONE -> Unit
+        }
+    }
+
+    private fun expandPanel(activity: Activity, method: String, fallback: String?, onFail: () -> Unit) {
+        try {
+            val sb = activity.getSystemService("statusbar")
+            sb?.javaClass?.getMethod(method)?.invoke(sb) ?: fallback?.let { showToast(activity, it) }
+        } catch (_: Exception) {
+            onFail()
         }
     }
 }
