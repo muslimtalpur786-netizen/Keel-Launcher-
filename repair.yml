@@ -1,0 +1,194 @@
+
+name: KEEL NEXUS // AUTOFIX ENGINE
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: keel-autofix-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  repair:
+    name: Diagnose, repair and verify Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      pull-requests: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+
+      - name: First diagnostic build
+        id: first
+        continue-on-error: true
+        shell: bash
+        run: |
+          set +e
+          gradle --no-daemon --no-build-cache clean testDebugUnitTest lintDebug assembleDebug \
+            > "$RUNNER_TEMP/diagnostics.log" 2>&1
+          result=$?
+          cat "$RUNNER_TEMP/diagnostics.log"
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Collect lint reports and source context
+        if: steps.first.outputs.result != '0'
+        shell: bash
+        run: |
+          python - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          root = pathlib.Path(".")
+          out = pathlib.Path("/tmp/keel-context.txt")
+          parts = []
+          log = pathlib.Path(__import__("os").environ["RUNNER_TEMP"]) / "diagnostics.log"
+          parts.append("BUILD LOG:\n" + log.read_text(errors="replace")[-24000:])
+          reports = list(root.glob("app/build/reports/lint-results*.xml"))
+          targets = {"app/build.gradle.kts"}
+          for report in reports:
+              try:
+                  tree = ET.parse(report)
+                  for issue in tree.findall(".//issue"):
+                      loc = issue.find("location")
+                      if loc is not None and loc.get("file"):
+                          targets.add(loc.get("file").replace("\\", "/"))
+                      parts.append(
+                          "LINT: " + str(issue.attrib) +
+                          " MESSAGE: " + (issue.findtext("message") or "")
+                      )
+              except Exception as e:
+                  parts.append("Could not parse lint report: " + str(e))
+          for name in sorted(targets):
+              p = root / name
+              if p.is_file() and p.suffix in {".kt", ".java", ".xml", ".kts"}:
+                  parts.append("\n===== " + name + " =====\n" +
+                               p.read_text(errors="replace")[:30000])
+          out.write_text("\n".join(parts))
+          print("Collected diagnostics and", len(targets), "source paths")
+          PY
+
+      - name: Gemini automatic repair
+        if: steps.first.outputs.result != '0'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.NEXUS_GEMINI_MODEL || 'gemini-2.5-flash' }}
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, os, pathlib, re, urllib.request
+          key = os.environ.get("GEMINI_API_KEY", "")
+          if not key:
+              raise SystemExit("GEMINI_API_KEY Actions secret is missing")
+          model = os.environ["GEMINI_MODEL"]
+          context = pathlib.Path("/tmp/keel-context.txt").read_text()
+          prompt = """
+          You are a senior Android Kotlin engineer repairing a real project.
+          Diagnose the supplied Gradle and Android lint failures.
+          Make the smallest correct changes. Do not suppress lint, disable tests,
+          weaken quality gates, add telemetry, ads, analytics or app networking.
+          You may add a necessary AndroidX dependency in app/build.gradle.kts.
+          Use the actual source context and fix every reported error.
+          Preserve existing app behavior and project architecture.
+          Return JSON only, with this exact shape:
+          {"summary":"...", "files":[
+            {"path":"app/src/main/.../File.kt","content":"complete file content"}
+          ]}
+          Only return complete file contents for files under app/src/ and
+          app/build.gradle.kts. Maximum 8 files. No workflow or CI changes.
+          If a safe repair is not clear, return an empty files array.
+          SOURCE AND DIAGNOSTICS:
+          """ + context
+          url = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent"
+          body = {
+            "contents":[{"role":"user","parts":[{"text":prompt}]}],
+            "generationConfig":{"temperature":0.1,"responseMimeType":"application/json","maxOutputTokens":16000}
+          }
+          req = urllib.request.Request(
+            url, data=json.dumps(body).encode(),
+            headers={"Content-Type":"application/json","x-goog-api-key":key}
+          )
+          with urllib.request.urlopen(req, timeout=180) as response:
+              data = json.loads(response.read())
+          text = data["candidates"][0]["content"]["parts"][0]["text"]
+          text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
+          result = json.loads(text)
+          files = result.get("files", [])
+          if not isinstance(files, list) or not files or len(files) > 8:
+              raise SystemExit("Gemini returned no safe repair or too many files")
+          root = pathlib.Path(".").resolve()
+          changed = []
+          for item in files:
+              name = item.get("path", "")
+              if not (name.startswith("app/src/") or name == "app/build.gradle.kts"):
+                  raise SystemExit("Blocked AI path: " + name)
+              dest = (root / name).resolve()
+              if root not in dest.parents or not isinstance(item.get("content"), str):
+                  raise SystemExit("Invalid repair operation")
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              dest.write_text(item["content"])
+              changed.append(name)
+          pathlib.Path("/tmp/repair-summary.txt").write_text(result.get("summary", "Repair proposed"))
+          print("AI repair summary:", result.get("summary", ""))
+          print("Changed files:", *changed, sep="\n")
+          PY
+
+      - name: Verify repair with clean Android build
+        id: verify
+        if: steps.first.outputs.result != '0'
+        shell: bash
+        run: |
+          set +e
+          gradle --no-daemon --no-build-cache clean testDebugUnitTest lintDebug assembleDebug \
+            > "$RUNNER_TEMP/repair-verification.log" 2>&1
+          result=$?
+          cat "$RUNNER_TEMP/repair-verification.log"
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+          exit "$result"
+
+      - name: Create repair proposal
+        if: steps.first.outputs.result != '0' && steps.verify.outputs.result == '0'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ github.token }}
+          branch: nexus/android-autofix
+          delete-branch: false
+          title: "NEXUS: verified Android automatic repair"
+          commit-message: "fix: apply verified NEXUS Android repair"
+          body: |
+            Gemini proposed a focused repair based on actual Gradle and
+            Android lint diagnostics.
+
+            The clean unit-test, lint and APK build verification passed.
+            Review all changes before merging.
+
+      - name: Upload diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: KEEL-AUTOFIX-DIAGNOSTICS
+          path: |
+            ${{ runner.temp }}/diagnostics.log
+            ${{ runner.temp }}/repair-verification.log
+            app/build/reports/
+            /tmp/keel-context.txt
+            /tmp/repair-summary.txt
+          if-no-files-found: ignore
+          retention-days: 14
