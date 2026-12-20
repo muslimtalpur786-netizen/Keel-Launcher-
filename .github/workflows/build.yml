@@ -1,15 +1,14 @@
-
 name: KEEL NEXUS Android Build
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "master"]
   pull_request:
-    branches: ["main"]
+    branches: ["main", "master"]
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -32,14 +31,27 @@ jobs:
         with:
           gradle-version: "8.13"
 
-      - name: Build Android APK
-        run: |
-          gradle --no-daemon clean testDebugUnitTest assembleDebug
+      - name: Test and build debug APK
+        run: gradle --no-daemon clean testDebugUnitTest assembleDebug
 
-      - name: Upload APK
+      - name: Copy APK with clear release filename
+        run: cp app/build/outputs/apk/debug/app-debug.apk KeelLauncher-debug.apk
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: KEEL-NEXUS-APK
-          path: app/build/outputs/apk/debug/*.apk
+          path: KeelLauncher-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Update single-repo Latest Release APK
+        if: (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')) || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          target_commitish: ${{ github.sha }}
+          name: "Keel Launcher 3.0.0-keel (API 36 · build ${{ github.run_number }})"
+          body: "Phase 02 build from commit ${{ github.sha }}. Clear wallpaper with opt-in scrim, clean minimal homescreen header (Settings & Health moved into edit bar), and async single-flight Shizuku lock action. Download KeelLauncher-debug.apk and install over your existing Keel Launcher."
+          make_latest: "true"
+          files: KeelLauncher-debug.apk
