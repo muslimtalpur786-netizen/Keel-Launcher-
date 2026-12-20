@@ -726,7 +726,7 @@ jobs:
           cat "$RUNNER_TEMP/web-retry.log"
           exit "$result"
 
-      -       - name: Analyze CodeQL results
+      - name: Analyze CodeQL results
         if: always() && steps.codeql-init.outcome == 'success'
         uses: github/codeql-action/analyze@v4
 
