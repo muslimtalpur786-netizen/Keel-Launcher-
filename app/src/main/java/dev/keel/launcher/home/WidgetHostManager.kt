@@ -14,8 +14,13 @@ import dev.keel.launcher.core.widgets.WidgetLifecyclePolicy
  * view teardown on destroy, orphan ID reaping, and guarded bind/configure/inflate).
  */
 class WidgetHostManager(private val activity: Activity) {
+    private class KeelAppWidgetHost(activity: Activity, hostId: Int) : AppWidgetHost(activity, hostId) {
+        fun releaseViews() = clearViews()
+    }
+
     val manager: AppWidgetManager = AppWidgetManager.getInstance(activity)
-    val host: AppWidgetHost = AppWidgetHost(activity, WIDGET_HOST_ID)
+    private val keelHost = KeelAppWidgetHost(activity, WIDGET_HOST_ID)
+    val host: AppWidgetHost get() = keelHost
     private var listening = false
 
     fun startListening() {
@@ -39,7 +44,7 @@ class WidgetHostManager(private val activity: Activity) {
     fun destroy() {
         stopListening()
         try {
-            host.clearViews()
+            keelHost.releaseViews()
         } catch (_: Throwable) { }
     }
 

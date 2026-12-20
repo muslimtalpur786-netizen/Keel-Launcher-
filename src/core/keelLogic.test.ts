@@ -315,7 +315,9 @@ test('generated Android project fixes all uploaded typos and includes Shizuku & 
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/shortcuts/AppShortcutEngine.kt'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/healer/ConfigSelfHealer.kt'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/core/widgets/WidgetLifecyclePolicy.kt'));
-  assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/home/WidgetHostManager.kt'));
+  const whm = byPath.get('app/src/main/java/dev/keel/launcher/home/WidgetHostManager.kt') ?? '';
+  assert.ok(whm.includes('KeelAppWidgetHost'));
+  assert.ok(!whm.includes('host.clearViews()'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/home/PinItemActivity.kt'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/home/AppBadgeHelper.kt'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/home/DrawerFastScroller.kt'));

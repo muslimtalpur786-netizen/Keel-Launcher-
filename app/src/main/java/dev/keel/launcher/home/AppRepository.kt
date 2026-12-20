@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.LauncherApps
-import android.content.pm.ShortcutInfo
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
@@ -51,7 +50,6 @@ class AppRepository(private val context: Context) {
                 override fun onPackagesUnavailable(packageNames: Array<out String>, user: UserHandle, replacing: Boolean) = notifyPkgs(packageNames)
                 override fun onPackagesSuspended(packageNames: Array<out String>, user: UserHandle) = notifyPkgs(packageNames)
                 override fun onPackagesUnsuspended(packageNames: Array<out String>, user: UserHandle) = notifyPkgs(packageNames)
-                override fun onShortcutsChanged(packageName: String, shortcuts: MutableList<ShortcutInfo>, user: UserHandle) = Unit
             }
             callback = cb
             try {
