@@ -3,12 +3,14 @@ package dev.keel.launcher.ui
 import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.keel.launcher.core.healer.KeelConfig
 import dev.keel.launcher.core.shizuku.ShizukuBridge
 import dev.keel.launcher.core.shizuku.ShizukuStatus
 import dev.keel.launcher.health.HealthActivity
@@ -16,7 +18,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Flagship At a Glance header: crisp date typography + subtle translucent Shizuku status chip. */
+/** Clean At a Glance header: crisp date typography with an optional opt-in Shizuku status chip. */
 class AtAGlanceView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
@@ -26,6 +28,7 @@ class AtAGlanceView @JvmOverloads constructor(
     private val dot = View(context)
     private val statusText = TextView(context)
     private val d = context.resources.displayMetrics.density
+    private var showStatusChip = false
 
     init {
         orientation = VERTICAL
@@ -40,11 +43,9 @@ class AtAGlanceView @JvmOverloads constructor(
         chipRow.setPadding((10 * d).toInt(), (4 * d).toInt(), (10 * d).toInt(), (4 * d).toInt())
         chipRow.background = GradientDrawable().apply {
             cornerRadius = 14 * d
-            setColor(0x52121828)
+            setColor(0x52121216)
             setStroke((1 * d).toInt().coerceAtLeast(1), 0x26FFFFFF)
         }
-        chipRow.isClickable = true
-        chipRow.isFocusable = true
         chipRow.setOnClickListener {
             try { context.startActivity(Intent(context, HealthActivity::class.java)) } catch (_: Exception) { }
         }
@@ -58,12 +59,36 @@ class AtAGlanceView @JvmOverloads constructor(
         chipRow.addView(statusText)
 
         addView(chipRow, LayoutParams(-2, -2).apply { topMargin = (6 * d).toInt() })
+        setStatusChipVisible(false)
+    }
+
+    fun setStatusChipVisible(visible: Boolean) {
+        showStatusChip = visible
+        chipRow.visibility = if (visible) View.VISIBLE else View.GONE
+        chipRow.isClickable = visible
+        chipRow.isFocusable = visible
         refresh()
+    }
+
+    fun applyHeaderState(config: KeelConfig, btnBg: Drawable, healthBtn: View, settingsBtn: View) {
+        visibility = if (config.showAtAGlance) View.VISIBLE else View.GONE
+        setStatusChipVisible(config.showGlanceStatusChip)
+        healthBtn.background = btnBg
+        healthBtn.visibility = if (config.showQuickHealthButton) View.VISIBLE else View.GONE
+        healthBtn.isClickable = config.showQuickHealthButton
+        healthBtn.isFocusable = config.showQuickHealthButton
+        settingsBtn.background = btnBg
+        settingsBtn.visibility = if (config.showQuickSettingsButton) View.VISIBLE else View.GONE
+        settingsBtn.isClickable = config.showQuickSettingsButton
+        settingsBtn.isFocusable = config.showQuickSettingsButton
+        (parent as? View)?.visibility =
+            if (config.showAtAGlance || config.showQuickHealthButton || config.showQuickSettingsButton) View.VISIBLE else View.GONE
     }
 
     fun refresh() {
         val fmt = SimpleDateFormat("EEE, MMM d", Locale.getDefault())
         dateText.text = fmt.format(Date())
+        if (!showStatusChip) return
         val (label, dotColor) = when (ShizukuBridge.status()) {
             ShizukuStatus.READY -> "Shizuku ready" to 0xFF34D399.toInt()
             ShizukuStatus.NEEDS_PERMISSION -> "Shizuku pending" to 0xFFFFB84D.toInt()

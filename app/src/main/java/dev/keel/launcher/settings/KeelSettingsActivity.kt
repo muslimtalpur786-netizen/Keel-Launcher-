@@ -110,8 +110,8 @@ class KeelSettingsActivity : Activity(), SettingsRenderer {
         val show: (String, String) -> Boolean = { t, d -> q.isEmpty() || t.lowercase().contains(q) || d.lowercase().contains(q) }
         SettingsSections.build(
             a = this, ui = this, c = config, profile = profile, version = installedVersion(),
-            save = { save(it, rebuild = true) },
-            saveLive = { save(it, rebuild = false) },
+            save = { transform -> save(transform(config), rebuild = true) },
+            saveLive = { transform -> save(transform(config), rebuild = false) },
             onSaveBackupFile = {
                 val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("application/json").putExtra(Intent.EXTRA_TITLE, "keel-backup-v3.json")

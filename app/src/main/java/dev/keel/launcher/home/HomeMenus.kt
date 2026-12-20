@@ -51,7 +51,7 @@ object HomeMenus {
                 7 -> startSafely(activity, Intent(activity, TroubleshootActivity::class.java))
                 8 -> startSafely(activity, Intent(activity, HealthActivity::class.java))
                 9 -> startSafely(activity, Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Wallpaper"))
-                10 -> ShizukuBridge.run(ShizukuCommandId.LOCK_SCREEN_SLEEP, activity.packageName)
+                10 -> GestureEngine.runCommandAsync(activity, ShizukuCommandId.LOCK_SCREEN_SLEEP, "Lock screen")
             }
             true
         }

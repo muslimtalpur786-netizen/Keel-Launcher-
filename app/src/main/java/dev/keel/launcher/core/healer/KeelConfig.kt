@@ -23,7 +23,13 @@ data class KeelConfig(
     val labelSizeSp: Int = 12,
     val showLabels: Boolean = true,
     val showAtAGlance: Boolean = true,
+    val showGlanceStatusChip: Boolean = false,
+    val showQuickHealthButton: Boolean = false,
+    val showQuickSettingsButton: Boolean = false,
     val showClock: Boolean = true,
+    val wallpaperScrimEnabled: Boolean = false,
+    val wallpaperScrimOpacity: Int = 35,
+    val wallpaperScrimColorHex: String = "#000000",
     // Per-app overrides
     val customLabels: Map<String, String> = emptyMap(),
     val hiddenLabelPkgs: List<String> = emptyList(),

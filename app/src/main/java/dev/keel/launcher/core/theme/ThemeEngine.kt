@@ -139,9 +139,9 @@ object ThemeEngine {
                 specularRim = 0x3CFFFFFF,
             )
             ThemeMode.ADAPTIVE -> KeelPalette(
-                bg = withAlpha(0x0E1422, (drawerA * 0.82f).toInt().coerceIn(92, 210)),
-                surface = 0xFF0D111B.toInt(),
-                card = 0xB21A2236.toInt(),
+                bg = withAlpha(0x101014, (drawerA * 0.80f).toInt().coerceIn(88, 206)),
+                surface = 0xFF0E0E12.toInt(),
+                card = 0xB21C1C22.toInt(),
                 border = withAlpha(0xFFFFFF, 0x28),
                 text = 0xFFF4F7FC.toInt(),
                 textDim = 0xFFB8C5DD.toInt(),
@@ -212,10 +212,26 @@ object ThemeEngine {
         return glassPillBackground(ctx, config, palette, config.dockRadiusDp.coerceIn(0, 64).toFloat(), edgeToEdge = config.dockEdgeToEdge)
     }
 
-    /** Translucent frosted gradient for app drawer backdrop so live blurred wallpaper stays visible. */
+    /** Optional home wallpaper scrim; returns null when disabled so the real wallpaper renders untouched. */
+    fun homeScrimDrawable(config: KeelConfig): Drawable? {
+        if (!config.wallpaperScrimEnabled) return null
+        val pct = config.wallpaperScrimOpacity.coerceIn(0, 85)
+        if (pct <= 0) return null
+        val rgb = parseColor(config.wallpaperScrimColorHex, Color.BLACK) and 0xFFFFFF
+        val baseAlpha = (pct / 100f) * 255f
+        val topA = (baseAlpha * 0.85f).toInt().coerceIn(0, 220)
+        val midA = (baseAlpha * 0.45f).toInt().coerceIn(0, 180)
+        val botA = baseAlpha.toInt().coerceIn(0, 220)
+        return GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(withAlpha(rgb, topA), withAlpha(rgb, midA), withAlpha(rgb, botA)),
+        )
+    }
+
+    /** Translucent frosted gradient for app drawer backdrop so live blurred wallpaper stays visible without blue wash. */
     fun drawerBackdropDrawable(palette: KeelPalette): Drawable {
         val top = withAlpha(palette.bg and 0xFFFFFF, (Color.alpha(palette.bg) * 0.85f).toInt().coerceIn(58, 232))
-        val bottom = withAlpha(blend(palette.bg and 0xFFFFFF, 0x060A14, 0.35f), Color.alpha(palette.bg).coerceIn(85, 242))
+        val bottom = withAlpha(blend(palette.bg and 0xFFFFFF, 0x08080A, 0.30f), Color.alpha(palette.bg).coerceIn(85, 242))
         return GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(top, bottom))
     }
 

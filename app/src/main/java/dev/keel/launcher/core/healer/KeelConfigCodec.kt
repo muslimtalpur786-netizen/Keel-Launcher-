@@ -33,7 +33,13 @@ object KeelConfigCodec {
             .put("labelSizeSp", c.labelSizeSp.coerceIn(9, 16))
             .put("showLabels", c.showLabels)
             .put("showAtAGlance", c.showAtAGlance)
+            .put("showGlanceStatusChip", c.showGlanceStatusChip)
+            .put("showQuickHealthButton", c.showQuickHealthButton)
+            .put("showQuickSettingsButton", c.showQuickSettingsButton)
             .put("showClock", c.showClock)
+            .put("wallpaperScrimEnabled", c.wallpaperScrimEnabled)
+            .put("wallpaperScrimOpacity", c.wallpaperScrimOpacity.coerceIn(0, 85))
+            .put("wallpaperScrimColorHex", hexOr(c.wallpaperScrimColorHex, "#000000"))
             .put("customLabels", encodeStringMap(c.customLabels))
             .put("hiddenLabelPkgs", JSONArray(c.hiddenLabelPkgs))
             .put("customIconSizes", JSONObject().apply { c.customIconSizes.forEach { (k, v) -> put(k, v) } })
@@ -142,7 +148,13 @@ object KeelConfigCodec {
                 labelSizeSp = o.optInt("labelSizeSp", 12).coerceIn(9, 16),
                 showLabels = o.optBoolean("showLabels", true),
                 showAtAGlance = o.optBoolean("showAtAGlance", true),
+                showGlanceStatusChip = o.optBoolean("showGlanceStatusChip", false),
+                showQuickHealthButton = o.optBoolean("showQuickHealthButton", false),
+                showQuickSettingsButton = o.optBoolean("showQuickSettingsButton", false),
                 showClock = o.optBoolean("showClock", true),
+                wallpaperScrimEnabled = o.optBoolean("wallpaperScrimEnabled", false),
+                wallpaperScrimOpacity = o.optInt("wallpaperScrimOpacity", 35).coerceIn(0, 85),
+                wallpaperScrimColorHex = hexOr(o.optString("wallpaperScrimColorHex", "#000000"), "#000000"),
                 customLabels = decodeStringMap(o.optJSONObject("customLabels"), 24),
                 hiddenLabelPkgs = cleanList(o.optJSONArray("hiddenLabelPkgs"), 250),
                 customIconSizes = sizesMap,

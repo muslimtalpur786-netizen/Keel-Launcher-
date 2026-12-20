@@ -98,7 +98,7 @@ object FolderDialog {
 
         folder.packages.mapNotNull { byPkg[it] }.forEach { app ->
             val iv = ImageView(context).apply {
-                val sz = (config.iconSizeDp.coerceIn(28, 72) * d).toInt()
+                val sz = (config.iconSizeDp.coerceIn(24, 96) * d).toInt()
                 layoutParams = ViewGroup.LayoutParams(sz, sz)
                 setImageDrawable(IconPackEngine.resolve(context, app.pkg, app.component.flattenToShortString(), config.iconPackPkg, app.icon))
                 IconShapeMask.apply(this, shape)

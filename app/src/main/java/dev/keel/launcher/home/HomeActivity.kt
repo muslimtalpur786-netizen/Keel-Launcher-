@@ -61,7 +61,6 @@ class HomeActivity : Activity() {
     private lateinit var qsbBelow: View; private lateinit var safeBanner: TextView; private lateinit var devOverlay: TextView
     private lateinit var detector: GestureDetector; private lateinit var scaleDetector: ScaleGestureDetector
     private var backCallback: OnBackInvokedCallback? = null
-
     private val handler = Handler(Looper.getMainLooper())
     private val markStable = Runnable { guard.markStable() }
     private var allApps: List<AppEntry> = emptyList(); private var config = KeelConfig()
@@ -127,6 +126,8 @@ class HomeActivity : Activity() {
         findViewById<View>(R.id.btnEditAddApp).setOnClickListener { HomeWorkspaceDialogs.pickAppForPage(this, allApps, config, currentPage, ::saveConfig) }
         findViewById<View>(R.id.btnEditAddFolder).setOnClickListener { HomeWorkspaceDialogs.createNewFolder(this, config, currentPage, ::saveConfig) }
         findViewById<View>(R.id.btnEditAddWidget).setOnClickListener { startWidgetPick() }
+        findViewById<View>(R.id.btnEditSettings).setOnClickListener { startActivity(Intent(this, KeelSettingsActivity::class.java)); KeelAnimator.applyOpenTransition(this) }
+        findViewById<View>(R.id.btnEditHealth).setOnClickListener { startActivity(Intent(this, HealthActivity::class.java)); KeelAnimator.applyOpenTransition(this) }
         findViewById<View>(R.id.btnEditLock).setOnClickListener { saveConfig(config.copy(workspaceLocked = !config.workspaceLocked)); setEditMode(false) }
         findViewById<View>(R.id.btnEditDone).setOnClickListener { setEditMode(false) }
         safeBanner.setOnClickListener { guard.exitSafeMode(); recreate() }
@@ -246,10 +247,10 @@ class HomeActivity : Activity() {
         config = next; store.save(next); applyVisualConfig(); renderAll()
     }
     private fun applyVisualConfig() {
-        glance.visibility = if (config.showAtAGlance) View.VISIBLE else View.GONE; clock.visibility = if (config.showClock) View.VISIBLE else View.GONE
+        root.background = ThemeEngine.homeScrimDrawable(config); clock.visibility = if (config.showClock) View.VISIBLE else View.GONE
         qsbAbove.visibility = if (config.searchPlacement == "ABOVE_DOCK") View.VISIBLE else View.GONE; qsbBelow.visibility = if (config.searchPlacement == "BELOW_DOCK") View.VISIBLE else View.GONE
-        val p = ThemeEngine.resolve(this, config)
-        findViewById<View>(R.id.btnQuickHealth).background = ThemeEngine.iconBtnSurface(this, p); findViewById<View>(R.id.btnQuickSettings).background = ThemeEngine.iconBtnSurface(this, p)
+        val p = ThemeEngine.resolve(this, config); val btnBg = ThemeEngine.iconBtnSurface(this, p)
+        glance.applyHeaderState(config, btnBg, findViewById(R.id.btnQuickHealth), findViewById(R.id.btnQuickSettings))
         HomeDockRenderer.styleSearchBar(this, qsbAbove, config, true); HomeDockRenderer.styleSearchBar(this, qsbBelow, config, true); HomeDockRenderer.styleSearchBar(this, editBar, config, true)
         devOverlay.visibility = if (config.devOverlay) View.VISIBLE else View.GONE
         if (config.devOverlay) devOverlay.text = "${config.themeMode} · ${allApps.size} apps · ${DeviceAdaptationEngine.current()?.summary().orEmpty()}"
