@@ -726,9 +726,11 @@ jobs:
           cat "$RUNNER_TEMP/web-retry.log"
           exit "$result"
 
-      -       - name: Analyze CodeQL results
-        if: always() && steps.codeql-init.outcome == 'success'
+  
+      - name: Analyze CodeQL results
+        if: always() && steps.codeql-init.outcome == 'success' && steps.android-build.outcome == 'success'
         uses: github/codeql-action/analyze@v4
+     
 
       - name: Independent AI code review
         if: success() && env.NEXUS_MODE != 'plan'
