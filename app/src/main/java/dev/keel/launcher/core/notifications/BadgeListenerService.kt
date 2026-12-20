@@ -53,6 +53,7 @@ class BadgeListenerService : NotificationListenerService() {
         private val listeners = CopyOnWriteArraySet<() -> Unit>()
 
         fun unreadCount(packageName: String): Int = counts[packageName] ?: 0
+        fun totalUnread(packages: Collection<String>): Int = packages.distinct().sumOf { counts[it] ?: 0 }
         fun addListener(listener: () -> Unit) { listeners.add(listener) }
         fun removeListener(listener: () -> Unit) { listeners.remove(listener) }
         private fun notifyListeners() { listeners.forEach { try { it() } catch (_: Throwable) {} } }

@@ -59,4 +59,42 @@ class FreeformGridTest {
         assertNull(FreeformGrid.decodePos("-1:0:0"))
         assertEquals(GridCell(1, 5, 2), FreeformGrid.decodePos("1:5:2"))
     }
+
+    @Test
+    fun dropOntoOccupiedCellSwapsBothItemsCleanly() {
+        val cfg = KeelConfig(
+            gridRows = 6,
+            gridCols = 4,
+            pages = listOf(listOf("app.a", "app.b")),
+            homePositions = mapOf("app.a" to "0:0:0", "app.b" to "0:2:1"),
+        )
+        val swapped = FreeformGrid.placeAppAt(cfg, "app.a", srcTag = 0, dstPage = 0, dstRow = 2, dstCol = 1)
+        val resolved = FreeformGrid.resolvePage(swapped, 0)
+        assertEquals(CellOccupant.AppItem("app.a"), resolved[2 to 1])
+        assertEquals(CellOccupant.AppItem("app.b"), resolved[0 to 0])
+    }
+
+    @Test
+    fun selfMergeIsRejectedWithoutDeletingApp() {
+        val cfg = KeelConfig(gridRows = 6, gridCols = 4, pages = listOf(listOf("app.a")), homePositions = mapOf("app.a" to "0:0:0"))
+        val unchanged = FreeformGrid.mergeIntoFolderAt(cfg, "app.a", srcTag = 0, targetPkg = "app.a", dstPage = 0, dstRow = 0, dstCol = 0)
+        assertEquals(cfg, unchanged)
+        assertEquals(0, unchanged.folders.size)
+        assertEquals(listOf("app.a"), unchanged.pages.first())
+    }
+
+    @Test
+    fun crossPageSwapBetweenFolderAndAppPreservesBoth() {
+        val folder = FolderStore.create("Media", listOf("m.one"), pageIndex = 1)
+        val cfg = KeelConfig(
+            gridRows = 6,
+            gridCols = 4,
+            pages = listOf(listOf("app.a"), emptyList()),
+            folders = listOf(folder),
+            homePositions = mapOf("app.a" to "0:1:1", FreeformGrid.folderKey(folder.id) to "1:2:2"),
+        )
+        val swapped = FreeformGrid.placeFolderAt(cfg, folder.id, dstPage = 0, dstRow = 1, dstCol = 1)
+        assertTrue(FreeformGrid.resolvePage(swapped, 0)[1 to 1] is CellOccupant.FolderItem)
+        assertEquals(CellOccupant.AppItem("app.a"), FreeformGrid.resolvePage(swapped, 1)[2 to 2])
+    }
 }

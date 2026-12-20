@@ -40,6 +40,8 @@ data class LayoutPreset(
     val showSuggestions: Boolean = true,
     val showDockBackground: Boolean = true,
     val showBadges: Boolean = true,
+    val showDrawerCategories: Boolean = true,
+    val wallpaperScrimEnabled: Boolean = false,
     val highContrast: Boolean = false,
 ) {
     fun cornerRadiusRatio(): Float = when (iconShape) {
@@ -87,6 +89,22 @@ data class LayoutPreset(
                 gridPreset = GridPreset.GRID_4X5,
                 themeMode = ThemeMode.LIQUID_GLASS,
                 dockStyle = DockStyle.FROSTED,
+            ),
+            LayoutPreset(
+                id = "fossify_clean",
+                name = "Fossify Clean",
+                description = "Ultra-clean, feed-free, clear wallpaper, hidden search & tabs",
+                iconShape = IconShape.ROUNDED,
+                gridPreset = GridPreset.GRID_4X5,
+                searchBarPlacement = SearchBarPlacement.HIDDEN,
+                themeMode = ThemeMode.MINIMAL,
+                dockStyle = DockStyle.TRANSPARENT,
+                showAtAGlance = false,
+                showSuggestions = false,
+                showDockBackground = false,
+                showBadges = false,
+                showDrawerCategories = false,
+                wallpaperScrimEnabled = false,
             ),
             LayoutPreset(
                 id = "high_contrast",

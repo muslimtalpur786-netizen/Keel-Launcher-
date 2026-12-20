@@ -69,6 +69,8 @@ object KeelConfigCodec {
             .put("showDrawerCategories", c.showDrawerCategories)
             .put("showDrawerRecent", c.showDrawerRecent)
             .put("showDrawerFavorites", c.showDrawerFavorites)
+            .put("showDrawerLabels", c.showDrawerLabels)
+            .put("autoOpenKeyboardOnDrawer", c.autoOpenKeyboardOnDrawer)
             .put("drawerScrollBar", c.drawerScrollBar)
             .put("searchPlacement", c.searchPlacement)
             .put("searchProvider", c.searchProvider)
@@ -192,6 +194,8 @@ object KeelConfigCodec {
                 showDrawerCategories = o.optBoolean("showDrawerCategories", true),
                 showDrawerRecent = o.optBoolean("showDrawerRecent", true),
                 showDrawerFavorites = o.optBoolean("showDrawerFavorites", true),
+                showDrawerLabels = o.optBoolean("showDrawerLabels", true),
+                autoOpenKeyboardOnDrawer = o.optBoolean("autoOpenKeyboardOnDrawer", false),
                 drawerScrollBar = o.optBoolean("drawerScrollBar", true),
                 searchPlacement = enumOr(o, "searchPlacement", "BELOW_DOCK", SearchBarPlacement.entries.map { it.name }),
                 searchProvider = enumOr(o, "searchProvider", "GOOGLE", listOf("GOOGLE", "DUCKDUCKGO", "BRAVE", "STARTPAGE", "CUSTOM")),

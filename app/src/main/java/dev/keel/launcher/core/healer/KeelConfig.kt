@@ -63,6 +63,8 @@ data class KeelConfig(
     val showDrawerCategories: Boolean = true,
     val showDrawerRecent: Boolean = true,
     val showDrawerFavorites: Boolean = true,
+    val showDrawerLabels: Boolean = true,
+    val autoOpenKeyboardOnDrawer: Boolean = false,
     val drawerScrollBar: Boolean = true,
     val searchPlacement: String = "BELOW_DOCK",
     val searchProvider: String = "GOOGLE",

@@ -3,7 +3,7 @@ package dev.keel.launcher.core.healer
 import android.content.Context
 import dev.keel.launcher.core.mind.OneMind
 
-/** Saves config through ONE MIND and keeps the previous valid copy so a corrupt file rolls back cleanly. */
+/** Saves config through ONE MIND with rollback and optional synchronous commit for critical drops/widgets. */
 class ConfigStore(context: Context) {
     private val prefs = context.getSharedPreferences("keel_config", Context.MODE_PRIVATE)
 
@@ -14,13 +14,16 @@ class ConfigStore(context: Context) {
         return OneMind.publish(loaded, recordRollback = false)
     }
 
-    fun save(config: KeelConfig) {
+    fun save(config: KeelConfig, sync: Boolean = false) {
         val safe = OneMind.publish(config)
+        val encoded = safe.toJson()
+        if (KeelConfig.fromJson(encoded) == null) return
         val old = prefs.getString(CURRENT, null)
-        prefs.edit().apply {
-            if (KeelConfig.fromJson(old) != null) putString(LAST_GOOD, old)
-            putString(CURRENT, safe.toJson())
-        }.apply()
+        val editor = prefs.edit().apply {
+            if (old != null && old != encoded && KeelConfig.fromJson(old) != null) putString(LAST_GOOD, old)
+            putString(CURRENT, encoded)
+        }
+        if (sync) editor.commit() else editor.apply()
     }
 
     fun hasLastGood(): Boolean = KeelConfig.fromJson(prefs.getString(LAST_GOOD, null)) != null
@@ -28,7 +31,7 @@ class ConfigStore(context: Context) {
     fun restoreLastGood(): KeelConfig? {
         val prev = KeelConfig.fromJson(prefs.getString(LAST_GOOD, null)) ?: return null
         val safe = OneMind.publish(prev, recordRollback = false)
-        prefs.edit().putString(CURRENT, safe.toJson()).apply()
+        prefs.edit().putString(CURRENT, safe.toJson()).commit()
         return safe
     }
 

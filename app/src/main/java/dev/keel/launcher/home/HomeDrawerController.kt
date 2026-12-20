@@ -14,6 +14,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.PopupMenu
@@ -63,6 +64,7 @@ class HomeDrawerController(
     private var draggingClose = false
     private var closeDownY = 0f
     private var lastAppliedBlurPx = -1
+    private var updateFastScroller: ((Boolean, KeelPalette) -> Unit)? = null
 
     val isOpen: Boolean get() = drawer.visibility == View.VISIBLE
 
@@ -82,8 +84,10 @@ class HomeDrawerController(
 
     fun bind() {
         grid.layoutManager = GridLayoutManager(activity, 4); grid.adapter = adapter
+        (grid.parent as? FrameLayout)?.let { wrap -> updateFastScroller = DrawerFastScroller.attach(activity, wrap, grid, { shown.map { config.customLabels[it.pkg] ?: it.label } }, { config.hapticEnabled }) }
         grid.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrollStateChanged(rv: RecyclerView, newState: Int) {
+                if (newState == RecyclerView.SCROLL_STATE_DRAGGING) { activity.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(search.windowToken, 0); return }
                 if (newState != RecyclerView.SCROLL_STATE_IDLE || config.reducedMotion) return
                 for (i in 0 until minOf(rv.childCount, 12)) SpringPhysics.drawerItemSettle(rv.getChildAt(i), false, 4f)
             }
@@ -152,18 +156,16 @@ class HomeDrawerController(
         val menu = PopupMenu(activity, anchor)
         menu.menu.add(0, 1, 0, "Sort: ${SettingsFormat.title(config.drawerSort)}")
         menu.menu.add(0, 2, 1, if (config.hiddenPkgs.isEmpty()) "Hidden apps" else "Hidden apps (${config.hiddenPkgs.size})")
-        menu.menu.add(0, 3, 2, "Keel settings")
+        menu.menu.add(0, 4, 2, "Default home app"); menu.menu.add(0, 5, 3, "Manage apps"); menu.menu.add(0, 3, 4, "Keel settings")
         menu.setOnMenuItemClickListener { item ->
             when (item.itemId) {
-                1 -> {
-                    val vals = arrayOf("ALPHA", "RECENT_INSTALL", "RECENT_USED")
-                    AlertDialog.Builder(activity).setTitle("Sort apps").setItems(vals.map(SettingsFormat::title).toTypedArray()) { _, i -> onSaveConfig(config.copy(drawerSort = vals[i])) }.show()
-                }
+                1 -> { val vals = arrayOf("ALPHA", "RECENT_INSTALL", "RECENT_USED"); AlertDialog.Builder(activity).setTitle("Sort apps").setItems(vals.map(SettingsFormat::title).toTypedArray()) { _, i -> onSaveConfig(config.copy(drawerSort = vals[i])) }.show() }
                 2 -> showHiddenAppsDialog()
+                4 -> try { activity.startActivity(Intent(android.provider.Settings.ACTION_HOME_SETTINGS)) } catch (_: Exception) { }
+                5 -> try { activity.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_SETTINGS)) } catch (_: Exception) { }
                 3 -> { activity.startActivity(Intent(activity, KeelSettingsActivity::class.java)); KeelAnimator.applyOpenTransition(activity) }
             }; true
-        }
-        menu.show()
+        }; menu.show()
     }
 
     fun updateState(nextConfig: KeelConfig, apps: List<AppEntry> = allApps) {
@@ -200,7 +202,7 @@ class HomeDrawerController(
             KeelAnimator.staggerChildren(categoryChips, false, stepDelayMs = 20L, maxAnimated = 8)
             grid.post { KeelAnimator.staggerChildren(grid, false, stepDelayMs = 14L, maxAnimated = 16) }
         }
-        if (focusSearch) { search.requestFocus(); activity.getSystemService(InputMethodManager::class.java)?.showSoftInput(search, 0) }
+        if (focusSearch || config.autoOpenKeyboardOnDrawer) { search.requestFocus(); activity.getSystemService(InputMethodManager::class.java)?.showSoftInput(search, 0) }
     }
 
     fun close() {
@@ -226,7 +228,8 @@ class HomeDrawerController(
 
     private fun renderCategoryChips(palette: KeelPalette) {
         categoryChips.removeAllViews(); val d = activity.resources.displayMetrics.density
-        AppCategories.ALL_TABS.forEach { tab ->
+        val tabs = if (allApps.any { it.isWorkProfile }) AppCategories.ALL_TABS + "Work" else AppCategories.ALL_TABS
+        tabs.forEach { tab ->
             if (tab == "Favorites" && !config.showDrawerFavorites) return@forEach
             if (tab == "Recent" && !config.showDrawerRecent) return@forEach
             val active = selectedCategory == tab
@@ -249,19 +252,16 @@ class HomeDrawerController(
     private fun applyFilter() {
         val raw = search.text.toString().trim(); val q = raw.lowercase()
         clearSearch.visibility = if (raw.isEmpty()) View.GONE else View.VISIBLE
-        val calc = QuickSearchEngine.evaluateMath(raw)
-        calcCard.visibility = if (calc != null) View.VISIBLE else View.GONE
-        if (calc != null) calcCard.text = "$raw = $calc"
-        if (config.searchSuggestions && raw.isNotEmpty() && calc == null) {
-            webSearchCard.visibility = View.VISIBLE; webSearchCard.text = "Search ${SearchProviders.label(config.searchProvider)} for \"$raw\""
-        } else webSearchCard.visibility = View.GONE
+        val calc = QuickSearchEngine.evaluateMath(raw); calcCard.visibility = if (calc != null) View.VISIBLE else View.GONE; if (calc != null) calcCard.text = "$raw = $calc"
+        if (config.searchSuggestions && raw.isNotEmpty() && calc == null) { webSearchCard.visibility = View.VISIBLE; webSearchCard.text = "Search ${SearchProviders.label(config.searchProvider)} for \"$raw\"" } else webSearchCard.visibility = View.GONE
         renderHistory(raw.isEmpty() && config.searchSuggestions && config.searchHistory.isNotEmpty())
         val base = allApps.filter { it.pkg !in config.hiddenPkgs }
         val byCat = when {
             q.isNotEmpty() || selectedCategory == "All" -> base
+            selectedCategory == "Work" -> base.filter { it.isWorkProfile }
             selectedCategory == "Favorites" -> base.filter { it.pkg in config.favoritePkgs }
             selectedCategory == "Recent" -> base.sortedByDescending { maxOf(it.installTime, AppCategories.lastLaunchedAt(activity, it.pkg)) }.take(16)
-            else -> base.filter { AppCategories.classify(it.pkg, it.label, config.perAppCategories) == selectedCategory }
+            else -> base.filter { !it.isWorkProfile && AppCategories.classify(it.pkg, it.label, config.perAppCategories) == selectedCategory }
         }
         val sorted = when (config.drawerSort) {
             "RECENT_INSTALL" -> byCat.sortedByDescending { it.installTime }
@@ -270,11 +270,11 @@ class HomeDrawerController(
         }
         shown = if (q.isEmpty()) sorted else sorted.mapNotNull { a -> val sc = QuickSearchEngine.scoreMatch(config.customLabels[a.pkg] ?: a.label, a.pkg, q); if (sc > 0) a to sc else null }.sortedByDescending { it.second }.map { it.first }
         adapter.submit(shown)
+        updateFastScroller?.invoke(q.isEmpty() && config.drawerSort == "ALPHA" && config.drawerScrollBar && shown.size >= 12, ThemeEngine.resolve(activity, config))
     }
 
     private fun renderHistory(show: Boolean) {
-        historyRow.removeAllViews(); historyRow.visibility = if (show) View.VISIBLE else View.GONE
-        if (!show) return
+        historyRow.removeAllViews(); historyRow.visibility = if (show) View.VISIBLE else View.GONE; if (!show) return
         val d = activity.resources.displayMetrics.density
         config.searchHistory.take(4).forEach { term ->
             historyRow.addView(TextView(activity).apply {
@@ -283,11 +283,9 @@ class HomeDrawerController(
             }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (6 * d).toInt() })
         }
     }
-
     private fun recordSearchHistory(term: String) {
         if (term.length < 2 || QuickSearchEngine.evaluateMath(term) != null) return
-        val next = (listOf(term) + config.searchHistory.filterNot { it.equals(term, true) }).take(15)
-        if (next != config.searchHistory) onSaveConfig(config.copy(searchHistory = next))
+        val next = (listOf(term) + config.searchHistory.filterNot { it.equals(term, true) }).take(15); if (next != config.searchHistory) onSaveConfig(config.copy(searchHistory = next))
     }
 
     private fun launchWebSearch(query: String) {

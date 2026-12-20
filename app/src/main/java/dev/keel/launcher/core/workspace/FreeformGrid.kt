@@ -13,8 +13,8 @@ sealed class CellOccupant {
 
 /**
  * Pure full-screen freeform (page, row, col) workspace engine.
- * Lets users drop any app or folder into ANY cell across the full height of the screen —
- * leaving empty gaps anywhere — without auto-compacting items to the top rows.
+ * Supports gaps anywhere, clean occupied-cell swapping (no teleporting displaced items),
+ * safe bounds clamping, cross-page deduplication, and self-merge rejection.
  */
 object FreeformGrid {
     const val FOLDER_KEY_PREFIX = "folder:"
@@ -48,7 +48,6 @@ object FreeformGrid {
             return null
         }
 
-        // 1. Place explicitly positioned folders first.
         val pageFolders = config.folders.filter { it.pageIndex == pageIndex }
         val unplacedFolders = mutableListOf<LauncherFolder>()
         pageFolders.forEach { folder ->
@@ -59,7 +58,6 @@ object FreeformGrid {
             } else unplacedFolders.add(folder)
         }
 
-        // 2. Place explicitly positioned apps.
         val pageApps = config.effectivePages().getOrElse(pageIndex) { emptyList() }.filter { it !in config.hiddenPkgs }.distinct()
         val unplacedApps = mutableListOf<String>()
         pageApps.forEach { pkg ->
@@ -70,7 +68,6 @@ object FreeformGrid {
             } else unplacedApps.add(pkg)
         }
 
-        // 3. Auto-place any remaining unpositioned folders & apps into the next free slot.
         unplacedFolders.forEach { folder ->
             val slot = firstFree() ?: return@forEach
             used.add(slot); out[slot] = CellOccupant.FolderItem(folder)
@@ -82,49 +79,61 @@ object FreeformGrid {
         return out
     }
 
-    /** Moves any app (from Home, Dock, or Drawer) directly to an exact (page, row, col) slot. */
+    /** Moves an app (from Home, Dock, or Drawer) to (dstPage, dstRow, dstCol), swapping cleanly if occupied. */
     fun placeAppAt(config: KeelConfig, pkg: String, srcTag: Int, dstPage: Int, dstRow: Int, dstCol: Int): KeelConfig {
-        val rows = config.gridRows.coerceIn(4, 7)
-        val cols = config.gridCols.coerceIn(3, 7)
-        val safeRow = dstRow.coerceIn(0, rows - 1)
-        val safeCol = dstCol.coerceIn(0, cols - 1)
+        if (pkg.isBlank()) return config
+        val safePage = dstPage.coerceAtLeast(0)
+        val safeRow = dstRow.coerceIn(0, config.gridRows.coerceIn(4, 7) - 1)
+        val safeCol = dstCol.coerceIn(0, config.gridCols.coerceIn(3, 7) - 1)
 
         val pages = config.effectivePages().map { it.toMutableList() }.toMutableList()
-        while (pages.size <= dstPage) pages.add(mutableListOf())
-        if (srcTag >= 0 && srcTag in pages.indices) pages[srcTag].remove(pkg)
-        // Ensure package exists on dstPage only once.
-        pages.forEachIndexed { i, list -> if (i != dstPage) list.remove(pkg) }
-        if (pkg !in pages[dstPage]) pages[dstPage].add(pkg)
+        while (pages.size <= safePage) pages.add(mutableListOf())
+        pages.forEachIndexed { i, list -> if (i != safePage) list.remove(pkg) }
+        if (pkg !in pages[safePage]) pages[safePage].add(pkg)
 
         val nextDock = if (srcTag == -1) config.dock - pkg else config.dock
         val nextPos = config.homePositions.toMutableMap()
-        // Free the target coordinate if another app currently points to it (auto-assigns it safely).
-        val targetEncoded = encodePos(dstPage, safeRow, safeCol)
-        nextPos.entries.filter { it.key != pkg && it.value == targetEncoded }.forEach { nextPos.remove(it.key) }
+        val nextFolders = config.folders.toMutableList()
+        val prevEncoded = nextPos[pkg]
+        val targetEncoded = encodePos(safePage, safeRow, safeCol)
+
+        if (prevEncoded != targetEncoded) {
+            swapDisplacedOccupant(nextPos, nextPages = pages, nextFolders = nextFolders, moverKey = pkg, prevEncoded = prevEncoded, targetEncoded = targetEncoded)
+        }
         nextPos[pkg] = targetEncoded
 
         return config.copy(
             dock = nextDock,
             pages = pages,
             homePkgs = pages.flatten().distinct(),
+            folders = nextFolders,
             homePositions = nextPos,
         )
     }
 
-    /** Moves an existing folder directly to an exact (page, row, col) slot. */
+    /** Moves an existing folder to (dstPage, dstRow, dstCol), swapping cleanly if occupied. */
     fun placeFolderAt(config: KeelConfig, folderId: String, dstPage: Int, dstRow: Int, dstCol: Int): KeelConfig {
-        val rows = config.gridRows.coerceIn(4, 7)
-        val cols = config.gridCols.coerceIn(3, 7)
-        val targetEncoded = encodePos(dstPage, dstRow.coerceIn(0, rows - 1), dstCol.coerceIn(0, cols - 1))
+        if (config.folders.none { it.id == folderId }) return config
+        val safePage = dstPage.coerceAtLeast(0)
+        val safeRow = dstRow.coerceIn(0, config.gridRows.coerceIn(4, 7) - 1)
+        val safeCol = dstCol.coerceIn(0, config.gridCols.coerceIn(3, 7) - 1)
+
+        val pages = config.effectivePages().map { it.toMutableList() }.toMutableList()
+        while (pages.size <= safePage) pages.add(mutableListOf())
         val key = folderKey(folderId)
         val nextPos = config.homePositions.toMutableMap()
-        nextPos.entries.filter { it.key != key && it.value == targetEncoded }.forEach { nextPos.remove(it.key) }
+        val nextFolders = config.folders.map { if (it.id == folderId) it.copy(pageIndex = safePage) else it }.toMutableList()
+        val prevEncoded = nextPos[key]
+        val targetEncoded = encodePos(safePage, safeRow, safeCol)
+
+        if (prevEncoded != targetEncoded) {
+            swapDisplacedOccupant(nextPos, nextPages = pages, nextFolders = nextFolders, moverKey = key, prevEncoded = prevEncoded, targetEncoded = targetEncoded)
+        }
         nextPos[key] = targetEncoded
-        val nextFolders = config.folders.map { if (it.id == folderId) it.copy(pageIndex = dstPage) else it }
-        return config.copy(folders = nextFolders, homePositions = nextPos)
+        return config.copy(pages = pages, homePkgs = pages.flatten().distinct(), folders = nextFolders, homePositions = nextPos)
     }
 
-    /** Merges two apps into a Liquid Glass folder positioned right at the target cell. */
+    /** Merges two distinct apps into a folder positioned safely at the target cell. */
     fun mergeIntoFolderAt(
         config: KeelConfig,
         dragPkg: String,
@@ -134,15 +143,22 @@ object FreeformGrid {
         dstRow: Int,
         dstCol: Int,
     ): KeelConfig {
+        if (dragPkg.isBlank() || targetPkg.isBlank() || dragPkg == targetPkg) return config
+        val safePage = dstPage.coerceAtLeast(0)
+        val safeRow = dstRow.coerceIn(0, config.gridRows.coerceIn(4, 7) - 1)
+        val safeCol = dstCol.coerceIn(0, config.gridCols.coerceIn(3, 7) - 1)
+
         val pages = config.effectivePages().map { it.toMutableList() }.toMutableList()
-        if (srcTag >= 0 && srcTag in pages.indices) pages[srcTag].remove(dragPkg)
-        pages.forEach { it.remove(targetPkg) }
+        while (pages.size <= safePage) pages.add(mutableListOf())
+        pages.forEach { it.remove(dragPkg); it.remove(targetPkg) }
         val nextDock = if (srcTag == -1) config.dock - dragPkg else config.dock
-        val folder = FolderStore.create("Folder", listOf(targetPkg, dragPkg), dstPage)
+        val folder = FolderStore.create("Folder", listOf(targetPkg, dragPkg).distinct(), safePage)
+        val targetEncoded = encodePos(safePage, safeRow, safeCol)
         val nextPos = config.homePositions.toMutableMap().apply {
             remove(dragPkg)
             remove(targetPkg)
-            put(folderKey(folder.id), encodePos(dstPage, dstRow, dstCol))
+            entries.filter { it.value == targetEncoded }.map { it.key }.forEach(::remove)
+            put(folderKey(folder.id), targetEncoded)
         }
         return config.copy(
             dock = nextDock,
@@ -151,6 +167,33 @@ object FreeformGrid {
             folders = config.folders + folder,
             homePositions = nextPos,
         )
+    }
+
+    /** Moves any occupant displaced from [targetEncoded] into [prevEncoded] so drag-onto-occupied swaps cleanly. */
+    private fun swapDisplacedOccupant(
+        nextPos: MutableMap<String, String>,
+        nextPages: MutableList<MutableList<String>>,
+        nextFolders: MutableList<LauncherFolder>,
+        moverKey: String,
+        prevEncoded: String?,
+        targetEncoded: String,
+    ) {
+        val displaced = nextPos.entries.firstOrNull { it.key != moverKey && it.value == targetEncoded }?.key ?: return
+        val prevCell = decodePos(prevEncoded)
+        if (prevCell == null || prevEncoded == null) {
+            nextPos.remove(displaced)
+            return
+        }
+        nextPos[displaced] = prevEncoded
+        if (displaced.startsWith(FOLDER_KEY_PREFIX)) {
+            val fid = displaced.removePrefix(FOLDER_KEY_PREFIX)
+            val idx = nextFolders.indexOfFirst { it.id == fid }
+            if (idx >= 0) nextFolders[idx] = nextFolders[idx].copy(pageIndex = prevCell.page)
+        } else {
+            while (nextPages.size <= prevCell.page) nextPages.add(mutableListOf())
+            nextPages.forEachIndexed { i, list -> if (i != prevCell.page) list.remove(displaced) }
+            if (displaced !in nextPages[prevCell.page]) nextPages[prevCell.page].add(displaced)
+        }
     }
 
     /** Removes a package from its home position map cleanly when moved to dock or deleted. */

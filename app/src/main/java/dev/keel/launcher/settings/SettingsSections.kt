@@ -72,7 +72,7 @@ object SettingsSections {
 
         // 2. Home Screen
         ui.section("Home screen")
-        if (show("Layout presets", "pixel amoled glass")) ui.action(R.drawable.ic_sparkle, "Layout preset", "Pixel Clean, Minimal AMOLED, Power 5×6, Glass") { SettingsDialogs.pickPreset(a, c, applyExact) }
+        if (show("Layout presets", "pixel amoled glass fossify clean")) ui.action(R.drawable.ic_sparkle, "Layout preset", "Fossify Clean, Pixel Clean, Minimal AMOLED, Glass") { SettingsDialogs.pickPreset(a, c, applyExact) }
         if (show("Grid columns", "${c.gridCols}")) ui.action(R.drawable.ic_grid, "Home grid", "${c.gridCols} × ${c.gridRows}") {
             val opts = arrayOf("4 × 5", "4 × 6", "5 × 5", "5 × 6", "6 × 6")
             val pairs = arrayOf(4 to 5, 4 to 6, 5 to 5, 5 to 6, 6 to 6)
@@ -96,6 +96,8 @@ object SettingsSections {
             SettingsDialogs.pickOne(a, "Clock alignment", arrayOf("Left", "Center", "Right")) { i -> save { it.copy(clockAlign = vals[i]) } }
         }
         if (show("Show app labels", "names")) ui.toggle(R.drawable.ic_home, "App labels", null, c.showLabels) { on -> save { it.copy(showLabels = on) } }
+        if (c.showLabels && show("Label size", "${c.labelSizeSp}")) ui.slider(R.drawable.ic_tune, "Label size", c.labelSizeSp, 9, 16, "sp") { v -> saveLive { it.copy(labelSizeSp = v) } }
+        if (show("Infinite scroll wrap pages", "loop")) ui.toggle(R.drawable.ic_home, "Infinite page scroll", "Wrap from last home page back to first", c.infiniteScroll) { on -> save { it.copy(infiniteScroll = on) } }
         if (show("Lock workspace", "prevent edits")) ui.toggle(R.drawable.ic_shield, "Lock workspace", "Prevent accidental moves (quick-action bubble stays active)", c.workspaceLocked) { on -> save { it.copy(workspaceLocked = on) } }
 
         // 3. App Drawer
@@ -114,6 +116,10 @@ object SettingsSections {
             SettingsDialogs.pickOne(a, "Drawer animation", vals.map(t).toTypedArray()) { i -> save { it.copy(drawerAnim = vals[i]) } }
         }
         if (show("Drawer categories", "tabs")) ui.toggle(R.drawable.ic_grid, "Category tabs", "Single scrollable Liquid Glass tab bar", c.showDrawerCategories) { on -> save { it.copy(showDrawerCategories = on) } }
+        if (c.showDrawerCategories && show("Recent tab drawer", "history")) ui.toggle(R.drawable.ic_grid, "Recent tab", null, c.showDrawerRecent) { on -> save { it.copy(showDrawerRecent = on) } }
+        if (c.showDrawerCategories && show("Favorites tab drawer", "starred")) ui.toggle(R.drawable.ic_sparkle, "Favorites tab", null, c.showDrawerFavorites) { on -> save { it.copy(showDrawerFavorites = on) } }
+        if (show("Drawer app labels", "names clean icon only")) ui.toggle(R.drawable.ic_grid, "Drawer app labels", "Turn off for a clean icon-only drawer", c.showDrawerLabels) { on -> save { it.copy(showDrawerLabels = on) } }
+        if (show("Auto-open keyboard drawer", "search focus")) ui.toggle(R.drawable.ic_search, "Auto-open keyboard", "Focus search immediately when opening drawer", c.autoOpenKeyboardOnDrawer) { on -> save { it.copy(autoOpenKeyboardOnDrawer = on) } }
         if (show("Drawer scrollbar", "scroll indicator")) ui.toggle(R.drawable.ic_tune, "Scroll indicator", null, c.drawerScrollBar) { on -> save { it.copy(drawerScrollBar = on) } }
 
         // 4. Unlocked Dock
@@ -139,7 +145,7 @@ object SettingsSections {
             SettingsDialogs.pickOne(a, "Icon shape", vals.map(t).toTypedArray()) { i -> save { it.copy(iconShape = vals[i]) } }
         }
         if (show("Icon pack", c.iconPackPkg)) ui.action(R.drawable.ic_palette, "Icon pack", c.iconPackPkg.ifEmpty { "System default" }) {
-            SettingsDialogs.pickIconPack(a) { pkg -> save { it.copy(iconPackPkg = pkg) } }
+            SettingsDialogs.pickIconPack(a) { pkg -> IconPackEngine.clearCache(); save { it.copy(iconPackPkg = pkg) } }
         }
         if (show("Monochrome icons", "grayscale")) ui.toggle(R.drawable.ic_palette, "Monochrome icons", null, c.monochromeIcons) { on -> save { it.copy(monochromeIcons = on, themedIcons = if (on) false else it.themedIcons) } }
         if (show("Themed icons", "tint accent")) ui.toggle(R.drawable.ic_sparkle, "Accent-themed icons", null, c.themedIcons) { on -> save { it.copy(themedIcons = on, monochromeIcons = if (on) false else it.monochromeIcons) } }
@@ -168,10 +174,14 @@ object SettingsSections {
             Toast.makeText(a, diag.recommendation, Toast.LENGTH_LONG).show()
         }
         if (show("Swipe up gesture", t(c.swipeUpAction))) ui.action(R.drawable.ic_gesture, "Swipe up", t(c.swipeUpAction)) { SettingsDialogs.pickGesture(a, "Swipe up action") { act -> save { it.copy(swipeUpAction = act) } } }
+        if (show("Dock swipe up", t(c.dockSwipeUpAction))) ui.action(R.drawable.ic_gesture, "Dock swipe up", t(c.dockSwipeUpAction)) { SettingsDialogs.pickGesture(a, "Dock swipe up action") { act -> save { it.copy(dockSwipeUpAction = act) } } }
         if (show("Swipe down gesture", t(c.swipeDownAction))) ui.action(R.drawable.ic_gesture, "Swipe down", t(c.swipeDownAction)) { SettingsDialogs.pickGesture(a, "Swipe down action") { act -> save { it.copy(swipeDownAction = act) } } }
+        if (show("Swipe down notifications toggle", "shade")) ui.toggle(R.drawable.ic_bell, "Swipe down opens notifications", "Quick toggle for shade pull-down", c.swipeDownNotifications) { on -> save { it.copy(swipeDownNotifications = on) } }
         if (show("Double tap gesture", t(c.doubleTapAction))) ui.action(R.drawable.ic_gesture, "Double tap", t(c.doubleTapAction)) { SettingsDialogs.pickGesture(a, "Double tap action") { act -> save { it.copy(doubleTapAction = act) } } }
+        if (show("Double tap lock toggle", "screen off")) ui.toggle(R.drawable.ic_shield, "Double tap locks screen", "Uses Accessibility (no Shizuku required)", c.doubleTapLock) { on -> save { it.copy(doubleTapLock = on) } }
         if (show("Two-finger swipe", t(c.twoFingerSwipeAction))) ui.action(R.drawable.ic_gesture, "Two-finger swipe", t(c.twoFingerSwipeAction)) { SettingsDialogs.pickGesture(a, "Two-finger swipe action") { act -> save { it.copy(twoFingerSwipeAction = act) } } }
         if (show("Pinch in gesture", t(c.pinchInAction))) ui.action(R.drawable.ic_gesture, "Pinch inward", t(c.pinchInAction)) { SettingsDialogs.pickGesture(a, "Pinch in action") { act -> save { it.copy(pinchInAction = act) } } }
+        if (show("Pinch out gesture", t(c.pinchOutAction))) ui.action(R.drawable.ic_gesture, "Pinch outward", t(c.pinchOutAction)) { SettingsDialogs.pickGesture(a, "Pinch out action") { act -> save { it.copy(pinchOutAction = act) } } }
         if (show("Animation duration speed", "${c.animDurationMs}")) ui.slider(R.drawable.ic_tune, "Spring animation speed", c.animDurationMs, 0, 400, "ms") { v -> saveLive { it.copy(animDurationMs = v) } }
         if (show("Spring intensity bounce", "${c.motionIntensity}")) ui.slider(R.drawable.ic_sparkle, "Spring intensity", c.motionIntensity, 50, 150, "%") { v -> saveLive { it.copy(motionIntensity = v) } }
         if (show("Spring damping smooth", "${c.springDamping}")) ui.slider(R.drawable.ic_tune, "Spring damping", c.springDamping, 40, 100, "%") { v -> saveLive { it.copy(springDamping = v) } }
@@ -192,6 +202,10 @@ object SettingsSections {
             val vals = arrayOf("TOP_RIGHT", "TOP_LEFT", "BOTTOM_RIGHT")
             SettingsDialogs.pickOne(a, "Position", vals.map(t).toTypedArray()) { i -> save { it.copy(badgePosition = vals[i]) } }
         }
+        if (c.showBadges && show("Badge size", "${c.badgeSizeDp}")) ui.slider(R.drawable.ic_bell, "Badge size", c.badgeSizeDp, 10, 24, "dp") { v -> saveLive { it.copy(badgeSizeDp = v) } }
+        if (c.showBadges && show("Badge color", c.badgeColorHex)) ui.action(R.drawable.ic_palette, "Badge color", SettingsDialogs.accentLabel(c.badgeColorHex)) {
+            SettingsDialogs.pickAccent(a, c.badgeColorHex) { hex -> save { it.copy(badgeColorHex = hex) } }
+        }
         if (show("Notification access permission", "listener")) ui.action(R.drawable.ic_shield, "Notification access", "Required by Android for real unread counts") {
             try { a.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } catch (_: Exception) { }
         }
@@ -202,9 +216,13 @@ object SettingsSections {
         if (show("Import backup file", "restore preview")) ui.action(R.drawable.ic_backup, "Restore backup file", "Validate and preview before restoring") { onOpenBackupFile() }
         if (show("Clipboard backup", "copy paste")) ui.action(R.drawable.ic_tune, "Copy backup JSON", "Quick clipboard export", showChevron = false) { SettingsDialogs.copyBackup(a, c, version) }
         if (show("Paste backup", "import clipboard")) ui.action(R.drawable.ic_tune, "Paste backup JSON", "Validate schema with preview") { SettingsDialogs.showImportWithPreview(a, null, applyExact) }
+        if (show("Update checks enabled", "privacy")) ui.toggle(R.drawable.ic_shield, "Allow update checks", "Manual only — Keel never checks automatically", c.checkUpdatesEnabled) { on -> save { it.copy(checkUpdatesEnabled = on) } }
         val repo = UpdateChecker.getSavedRepo(a)
         if (show("GitHub repo updates", repo)) ui.action(R.drawable.ic_backup, "GitHub repo", repo.ifEmpty { "Tap to configure" }) { SettingsDialogs.showRepoDialog(a) { save { it } } }
-        if (show("Check for updates", "apk release")) ui.action(R.drawable.ic_sparkle, "Check for updates", "Offline until you tap this row") { SettingsDialogs.runUpdateCheck(a, version) { SettingsDialogs.showRepoDialog(a) { save { it } } } }
+        if (show("Check for updates", "apk release")) ui.action(R.drawable.ic_sparkle, "Check for updates", if (c.checkUpdatesEnabled) "Offline until you tap this row" else "Enable update checks above first") {
+            if (c.checkUpdatesEnabled) SettingsDialogs.runUpdateCheck(a, version) { SettingsDialogs.showRepoDialog(a) { save { it } } }
+            else Toast.makeText(a, "Enable \"Allow update checks\" first", Toast.LENGTH_SHORT).show()
+        }
 
         // 10. System & Device Adaptation
         ui.section("System & device adaptation")
@@ -222,7 +240,10 @@ object SettingsSections {
             if (restored != null) { applyExact(restored); Toast.makeText(a, "Restored previous valid config", Toast.LENGTH_SHORT).show() }
             else Toast.makeText(a, "No previous config snapshot found", Toast.LENGTH_SHORT).show()
         }
-        if (show("Reset defaults", "wipe")) ui.action(R.drawable.ic_close, "Reset to defaults", "Restores clean Keel configuration", showChevron = false) { applyExact(KeelConfig()); Toast.makeText(a, "Reset complete", Toast.LENGTH_SHORT).show() }
+        if (show("Reset defaults", "wipe")) ui.action(R.drawable.ic_close, "Reset to defaults", "Restores clean Keel configuration", showChevron = false) {
+            try { val h = android.appwidget.AppWidgetHost(a, 1024); c.widgets.forEach { h.deleteAppWidgetId(it.appWidgetId) } } catch (_: Exception) { }
+            applyExact(KeelConfig()); Toast.makeText(a, "Reset complete", Toast.LENGTH_SHORT).show()
+        }
         ui.action(R.drawable.ic_info, "Keel Launcher $version", adaptText, showChevron = false) {}
     }
 }

@@ -190,6 +190,7 @@ class HomeCustomizationStudio(
             val vals = PageIndicatorStyle.entries.map { it.name }.toTypedArray()
             SettingsDialogs.pickOne(activity, "Indicator style", vals.map(SettingsFormat::title).toTypedArray()) { i -> update(working.copy(pageIndicatorStyle = vals[i]), true) }
         }, activity)
+        StudioControls.addRow(out, StudioControls.toggleRow(activity, p, "Infinite page scroll", "Wrap last page to first", working.infiniteScroll, h) { on -> update(working.copy(infiniteScroll = on), true) }, activity)
         StudioControls.addRow(out, StudioControls.toggleRow(activity, p, "Lock workspace", "Prevent accidental drags", working.workspaceLocked, h) { on -> update(working.copy(workspaceLocked = on), true) }, activity)
     }
 
@@ -200,7 +201,7 @@ class HomeCustomizationStudio(
             SettingsDialogs.pickOne(activity, "Icon shape", vals.map(SettingsFormat::title).toTypedArray()) { i -> update(working.copy(iconShape = vals[i]), true) }
         }, activity)
         StudioControls.addRow(out, StudioControls.actionRow(activity, p, "Icon pack", working.iconPackPkg.ifEmpty { "Default" }, h) {
-            SettingsDialogs.pickIconPack(activity) { pkg -> update(working.copy(iconPackPkg = pkg), true) }
+            SettingsDialogs.pickIconPack(activity) { pkg -> IconPackEngine.clearCache(); update(working.copy(iconPackPkg = pkg), true) }
         }, activity)
         StudioControls.addRow(out, StudioControls.toggleRow(activity, p, "Monochrome icons", "Grayscale tint", working.monochromeIcons, h) { on ->
             update(working.copy(monochromeIcons = on, themedIcons = if (on) false else working.themedIcons), true)
@@ -229,6 +230,9 @@ class HomeCustomizationStudio(
         StudioControls.addRow(out, StudioControls.sliderRow(activity, p, "Dock slots", working.dockCols, 2, KeelConfig.MAX_DOCK, "", h) { v -> update(working.copy(dockCols = v)) }, activity)
         StudioControls.addRow(out, StudioControls.sliderRow(activity, p, "Dock icon size", working.dockIconSizeDp, 24, 96, "dp", h) { v -> update(working.copy(dockIconSizeDp = v)) }, activity)
         StudioControls.addRow(out, StudioControls.toggleRow(activity, p, "Dock labels", null, working.dockShowLabels, h) { on -> update(working.copy(dockShowLabels = on), true) }, activity)
+        StudioControls.addRow(out, StudioControls.actionRow(activity, p, "Dock swipe up", SettingsFormat.title(working.dockSwipeUpAction), h) {
+            SettingsDialogs.pickGesture(activity, "Dock swipe up action") { act -> update(working.copy(dockSwipeUpAction = act), true) }
+        }, activity)
     }
 
     private fun buildTheme(out: LinearLayout, p: dev.keel.launcher.core.theme.KeelPalette) {

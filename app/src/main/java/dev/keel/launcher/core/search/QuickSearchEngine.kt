@@ -78,17 +78,20 @@ object QuickSearchEngine {
 
     /**
      * Ranks an app search match: exact label (100), prefix (80), word-boundary (60),
-     * substring (40), package match (20), or no match (0).
+     * acronym/initials (50), substring (40), package match (20), or no match (0).
      */
     fun scoreMatch(label: String, pkg: String, query: String): Int {
         val q = query.trim().lowercase()
         if (q.isEmpty()) return 1
         val lbl = label.lowercase()
         val p = pkg.lowercase()
+        val words = lbl.split(' ', '-', '_', '.').filter { it.isNotEmpty() }
+        val initials = words.map { it[0] }.joinToString("")
         return when {
             lbl == q -> 100
             lbl.startsWith(q) -> 80
-            lbl.split(' ', '-', '_', '.').any { it.startsWith(q) } -> 60
+            words.any { it.startsWith(q) } -> 60
+            q.length >= 2 && initials.startsWith(q) -> 50
             lbl.contains(q) -> 40
             p.contains(q) -> 20
             else -> 0

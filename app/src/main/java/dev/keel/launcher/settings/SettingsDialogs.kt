@@ -35,9 +35,12 @@ object SettingsDialogs {
                 gridRows = p.gridPreset.rows,
                 dockStyle = p.dockStyle.name,
                 searchPlacement = p.searchBarPlacement.name,
+                searchSuggestions = p.showSuggestions,
                 showAtAGlance = p.showAtAGlance,
                 showDockBg = p.showDockBackground,
                 showBadges = p.showBadges,
+                showDrawerCategories = p.showDrawerCategories,
+                wallpaperScrimEnabled = p.wallpaperScrimEnabled,
                 highContrast = p.highContrast,
             ))
             Toast.makeText(activity, "Applied ${p.name}", Toast.LENGTH_SHORT).show()

@@ -1,8 +1,6 @@
 package dev.keel.launcher.home
 
 import android.app.Activity
-import android.appwidget.AppWidgetHost
-import android.appwidget.AppWidgetManager
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.DragEvent
@@ -38,8 +36,7 @@ import dev.keel.launcher.ui.IconShapeMask
  */
 class HomePagerAdapter(
     private val activity: Activity,
-    private val widgetHost: AppWidgetHost,
-    private val widgetManager: AppWidgetManager,
+    private val widgets: WidgetHostManager,
     private val onLaunch: (AppEntry, View?) -> Unit,
     private val onPickIcon: (String) -> Unit,
     private val onCustomizeApp: (AppEntry, Int) -> Unit,
@@ -55,7 +52,7 @@ class HomePagerAdapter(
 
     fun update(nextPages: List<List<String>>, apps: List<AppEntry>, cfg: KeelConfig, editing: Boolean, animate: Boolean = false) {
         pages = if (nextPages.isEmpty()) listOf(emptyList()) else nextPages
-        allApps = apps; byPkg = apps.associateBy { it.pkg }; config = cfg; editMode = editing; animateNextBind = animate
+        allApps = apps; byPkg = apps.sortedByDescending { it.isWorkProfile }.associateBy { it.pkg }; config = cfg; editMode = editing; animateNextBind = animate
         notifyDataSetChanged()
     }
 
@@ -78,8 +75,8 @@ class HomePagerAdapter(
         box.setPadding(margin, (2 * d).toInt(), margin, (4 * d).toInt())
 
         config.widgets.filter { it.pageIndex == position }.forEach { wp ->
-            val info = widgetManager.getAppWidgetInfo(wp.appWidgetId) ?: return@forEach
-            val hostView = try { widgetHost.createView(activity, wp.appWidgetId, info).apply { setAppWidget(wp.appWidgetId, info) } } catch (_: Exception) { return@forEach }
+            val info = widgets.getInfo(wp.appWidgetId) ?: return@forEach
+            val hostView = widgets.safeCreateView(wp.appWidgetId, info) ?: return@forEach
             val wDp = ((activity.resources.displayMetrics.widthPixels / d) - (config.homeMarginDp * 2) - 12f).toInt().coerceAtLeast(100)
             try { @Suppress("DEPRECATION") hostView.updateAppWidgetSize(null, wDp, wp.heightDp, wDp, wp.heightDp) } catch (_: Exception) { }
             val wrap = FrameLayout(activity).apply {
@@ -91,7 +88,7 @@ class HomePagerAdapter(
                         text = "Resize · Move · Remove"; textSize = 11f; setTextColor(palette.onAccent)
                         background = GradientDrawable().apply { cornerRadius = 14 * d; setColor(palette.accent) }
                         setPadding((12 * d).toInt(), (5 * d).toInt(), (12 * d).toInt(), (5 * d).toInt())
-                        setOnClickListener { HapticEngine.tabSwitch(this, config.hapticEnabled); HomeDragHelper.showWidgetMenu(activity, widgetHost, config, wp, onSaveConfig) }
+                        setOnClickListener { HapticEngine.tabSwitch(this, config.hapticEnabled); HomeDragHelper.showWidgetMenu(activity, widgets.host, config, wp, onSaveConfig) }
                     }, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { topMargin = (6 * d).toInt(); marginEnd = (6 * d).toInt() })
                 }
             }
@@ -129,15 +126,12 @@ class HomePagerAdapter(
             layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(p, p, p, p) }
             background = if (editMode) baseOutline() else null
             setOnDragListener { v, ev ->
+                HomeDragHelper.observeDrag(v, ev)
                 when (ev.action) {
                     DragEvent.ACTION_DRAG_STARTED -> { v.background = baseOutline(); true }
                     DragEvent.ACTION_DRAG_ENTERED -> {
                         HapticEngine.gridSnap(v, config.hapticEnabled)
-                        v.background = GradientDrawable().apply {
-                            cornerRadius = 18 * d
-                            setColor(ThemeEngine.withAlpha(palette.accent, 0x2E))
-                            setStroke((1.5f * d).toInt().coerceAtLeast(1), palette.accent)
-                        }; true
+                        v.background = GradientDrawable().apply { cornerRadius = 18 * d; setColor(ThemeEngine.withAlpha(palette.accent, 0x2E)); setStroke((1.5f * d).toInt().coerceAtLeast(1), palette.accent) }; true
                     }
                     DragEvent.ACTION_DRAG_EXITED -> { v.background = baseOutline(); true }
                     DragEvent.ACTION_DRAG_ENDED -> { v.background = if (editMode) baseOutline() else null; true }
@@ -158,14 +152,16 @@ class HomePagerAdapter(
         val d = activity.resources.displayMetrics.density
         val shape = IconShape.entries.firstOrNull { it.name == config.iconShape } ?: IconShape.SQUIRCLE
         val size = (config.iconSizeDp.coerceIn(24, 96) * d).toInt()
-        val cell = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(cellPad / 2, cellPad / 2, cellPad / 2, cellPad / 2)
-        }
+        val cell = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(cellPad / 2, cellPad / 2, cellPad / 2, cellPad / 2) }
         val openFolder: () -> Unit = {
             HapticEngine.tabSwitch(cell, config.hapticEnabled)
-            FolderDialog.show(activity, folder, byPkg, allApps, config, onLaunch) { updated ->
+            FolderDialog.show(activity, folder, byPkg, allApps, config, onLaunch, onUpdate = { updated ->
                 onSaveConfig(config.copy(folders = if (updated == null) config.folders.filterNot { it.id == folder.id } else config.folders.map { if (it.id == folder.id) updated else it }))
-            }
+            }, onMoveToHome = { pkg, updated ->
+                val pList = config.effectivePages().map { it.toMutableList() }.toMutableList(); while (pList.size <= page) pList.add(mutableListOf())
+                if (pkg !in pList[page]) pList[page].add(pkg)
+                onSaveConfig(config.copy(pages = pList, homePkgs = pList.flatten().distinct(), folders = if (updated == null) config.folders.filterNot { it.id == folder.id } else config.folders.map { if (it.id == folder.id) updated else it }))
+            })
         }
         // Symmetric centered 2x2 LinearLayout matrix (fixes tiny top-left corner icon bug).
         val thumb = LinearLayout(activity).apply {
@@ -204,6 +200,7 @@ class HomePagerAdapter(
             true
         }
         cell.setOnDragListener { v, ev ->
+            HomeDragHelper.observeDrag(v, ev)
             when (ev.action) {
                 DragEvent.ACTION_DRAG_STARTED -> true
                 DragEvent.ACTION_DRAG_ENTERED -> { HapticEngine.tabSwitch(v, config.hapticEnabled); thumb.animate().scaleX(1.12f).scaleY(1.12f).setDuration(140).setInterpolator(SpringPhysics.BOUNCY).start(); true }
@@ -222,7 +219,13 @@ class HomePagerAdapter(
                 else -> false
             }
         }
-        cell.addView(thumb, LinearLayout.LayoutParams(size, size))
+        val thumbWrap = FrameLayout(activity).apply { addView(thumb, FrameLayout.LayoutParams(size, size, Gravity.CENTER)) }
+        val folderUnread = if (config.showBadges) BadgeListenerService.totalUnread(folder.packages) else 0
+        if (folderUnread > 0) {
+            val fb = TextView(activity).also { thumbWrap.addView(it, FrameLayout.LayoutParams(-2, -2)) }
+            AppBadgeHelper.apply(activity, fb, folderUnread, config, palette.accent)
+        }
+        cell.addView(thumbWrap, LinearLayout.LayoutParams(size + (6 * d).toInt(), size + (6 * d).toInt()))
         if (config.showLabels) cell.addView(TextView(activity).apply {
             text = folder.name; textSize = config.labelSizeSp.toFloat(); maxLines = 1; gravity = Gravity.CENTER
             setTextColor(palette.text); setShadowLayer(4f, 0f, 1.5f, 0xCC000000.toInt()); setPadding(0, (4 * d).toInt(), 0, 0)
@@ -249,11 +252,7 @@ class HomePagerAdapter(
         label.text = config.customLabels[app.pkg]?.takeIf { it.isNotBlank() } ?: app.label
         label.textSize = (config.labelSizeSp * (config.textScale / 100f)).coerceIn(9f, 18f); label.setTextColor(palette.text)
 
-        val unread = if (config.showBadges) BadgeListenerService.unreadCount(app.pkg) else 0
-        if (unread > 0) {
-            badge.visibility = View.VISIBLE; badge.text = if (config.badgeStyle == "DOT") "" else if (unread > 99) "99+" else unread.toString()
-            badge.background = GradientDrawable().apply { cornerRadius = 24f; setColor(ThemeEngine.parseColor(config.badgeColorHex, palette.accent)) }
-        }
+        AppBadgeHelper.apply(activity, badge, if (config.showBadges) BadgeListenerService.unreadCount(app.pkg) else 0, config, palette.accent)
         v.setOnTouchListener { _, ev ->
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> SpringPhysics.pressScale(icon, config.reducedMotion)
@@ -271,9 +270,11 @@ class HomePagerAdapter(
             true
         }
         v.setOnDragListener { target, ev ->
+            HomeDragHelper.observeDrag(target, ev)
             when (ev.action) {
-                DragEvent.ACTION_DRAG_STARTED -> (ev.localState as? String) != app.pkg
+                DragEvent.ACTION_DRAG_STARTED -> true
                 DragEvent.ACTION_DRAG_ENTERED -> {
+                    if ((ev.localState as? String) == app.pkg) return@setOnDragListener true
                     HapticEngine.gridSnap(target, config.hapticEnabled)
                     frame.background = GradientDrawable().apply { cornerRadius = 18 * d; setColor(ThemeEngine.withAlpha(palette.accent, 0x38)); setStroke((1.5f * d).toInt(), palette.accent) }
                     icon.animate().scaleX(1.08f).scaleY(1.08f).setDuration(140).setInterpolator(SpringPhysics.BOUNCY).start(); true

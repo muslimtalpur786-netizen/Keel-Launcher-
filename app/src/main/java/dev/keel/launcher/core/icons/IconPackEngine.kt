@@ -153,7 +153,13 @@ object IconPackEngine {
                     val comp = parser.getAttributeValue(null, "component") ?: ""
                     val draw = parser.getAttributeValue(null, "drawable") ?: ""
                     val inner = comp.removePrefix("ComponentInfo{").removeSuffix("}")
-                    if (inner.isNotBlank() && draw.isNotBlank()) map[inner] = draw
+                    if (inner.isNotBlank() && draw.isNotBlank()) {
+                        map[inner] = draw
+                        val parts = inner.split("/")
+                        if (parts.size == 2 && parts[1].startsWith("${parts[0]}.")) {
+                            map["${parts[0]}/${parts[1].removePrefix(parts[0])}"] = draw
+                        }
+                    }
                 }
                 event = parser.next()
             }

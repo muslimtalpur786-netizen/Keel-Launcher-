@@ -115,11 +115,12 @@ object GestureEngine {
             GestureAction.OVERVIEW -> onOverview()
             GestureAction.QUICK_SETTINGS -> expandPanel(activity, "expandSettingsPanel", null) { onOpenDrawer(false) }
             GestureAction.NOTIFICATIONS -> {
+                if (!config.swipeDownNotifications) return
                 if (ShizukuBridge.status() == ShizukuStatus.READY) {
                     runCommandAsync(activity, ShizukuCommandId.EXPAND_NOTIFICATIONS, "Notifications", silentOnUnavailable = true)
                 } else expandPanel(activity, "expandNotificationsPanel", null) { onOpenDrawer(false) }
             }
-            GestureAction.LOCK_SCREEN -> performLockScreen(activity)
+            GestureAction.LOCK_SCREEN -> if (config.doubleTapLock) performLockScreen(activity)
             GestureAction.LAUNCH_APP -> {
                 val target = config.quickLaunchAppPkg
                 val launch = if (target.isNotBlank()) activity.packageManager.getLaunchIntentForPackage(target) else null

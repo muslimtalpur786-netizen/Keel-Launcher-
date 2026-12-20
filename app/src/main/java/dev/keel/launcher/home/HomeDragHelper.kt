@@ -12,14 +12,16 @@ import dev.keel.launcher.core.folders.FolderStore
 import dev.keel.launcher.core.folders.LauncherFolder
 import dev.keel.launcher.core.haptics.HapticEngine
 import dev.keel.launcher.core.healer.KeelConfig
+import dev.keel.launcher.core.widgets.WidgetLifecyclePolicy
 import dev.keel.launcher.core.widgets.WidgetPlacement
 import dev.keel.launcher.core.workspace.FreeformGrid
+import java.lang.ref.WeakReference
 import kotlin.math.hypot
 
 /**
- * Freeform drag-and-drop engine supporting exact (page, row, col) drops,
- * folder drags, dock pin/unpin drags, drop-to-create Liquid Glass folders,
- * and lift-without-drag quick-action detection.
+ * Freeform drag-and-drop coordinator (Fossify stability pattern):
+ * NEVER overwrites a cell's existing OnDragListener (preserving drop-to-merge across drags),
+ * guards detached views before startDragAndDrop, and tracks each drag in an explicit session.
  */
 object HomeDragHelper {
     const val SRC_DOCK = -1
@@ -27,10 +29,18 @@ object HomeDragHelper {
     const val KIND_APP = "APP"
     const val KIND_FOLDER = "FOLDER"
 
+    private data class DragSession(
+        val visualRef: WeakReference<View>,
+        val reducedMotion: Boolean,
+        val onLiftWithoutDrag: () -> Unit,
+        var startX: Float = -1f,
+        var startY: Float = -1f,
+        var movedBeyondSlop: Boolean = false,
+        var dropHandled: Boolean = false,
+    )
+
     @Volatile
-    var dragMovedBeyondSlop: Boolean = false
-    private var startX = 0f
-    private var startY = 0f
+    private var activeSession: DragSession? = null
 
     fun startAppDrag(source: View, icon: View, pkg: String, srcTag: Int, reducedMotion: Boolean, onLiftWithoutDrag: () -> Unit) {
         startDrag(source, icon, "$KIND_APP|$pkg|$srcTag", pkg, reducedMotion, onLiftWithoutDrag)
@@ -41,7 +51,10 @@ object HomeDragHelper {
     }
 
     private fun startDrag(source: View, visual: View, payload: String, localKey: String, reducedMotion: Boolean, onNoMove: () -> Unit) {
-        dragMovedBeyondSlop = false; startX = 0f; startY = 0f
+        // Clean up any abandoned prior session before starting a new one.
+        finishSession(result = false, fireNoMove = false)
+        val session = DragSession(WeakReference(visual), reducedMotion, onNoMove)
+        activeSession = session
         KeelAnimator.liftStart(visual, reducedMotion)
         val clip = ClipData.newPlainText("keel_drag", payload)
         val shadow = object : View.DragShadowBuilder(visual) {
@@ -50,30 +63,58 @@ object HomeDragHelper {
                 outSize.set(s, s); outTouch.set(s / 2, s / 2)
             }
         }
-        source.post { source.startDragAndDrop(clip, shadow, localKey, 0) }
-        source.setOnDragListener { _, ev ->
-            when (ev.action) {
-                DragEvent.ACTION_DRAG_STARTED -> { startX = ev.x; startY = ev.y; true }
-                DragEvent.ACTION_DRAG_LOCATION -> {
-                    val slop = 12f * source.resources.displayMetrics.density
-                    if (hypot(ev.x - startX, ev.y - startY) > slop) dragMovedBeyondSlop = true
-                    true
-                }
-                DragEvent.ACTION_DRAG_ENDED -> {
-                    source.setOnDragListener(null)
-                    KeelAnimator.liftEnd(visual, reducedMotion)
-                    if (!ev.result && !dragMovedBeyondSlop) source.post { onNoMove() }
-                    true
-                }
-                else -> true
+        source.post {
+            if (activeSession !== session || !source.isAttachedToWindow) {
+                KeelAnimator.liftEnd(visual, reducedMotion)
+                if (activeSession === session) activeSession = null
+                return@post
+            }
+            val started = try {
+                source.startDragAndDrop(clip, shadow, localKey, 0)
+            } catch (_: Throwable) { false }
+            if (!started) {
+                KeelAnimator.liftEnd(visual, reducedMotion)
+                if (activeSession === session) activeSession = null
+                onNoMove()
             }
         }
+    }
+
+    /** Called from existing cell/slot/dock drag listeners so drop listeners are never clobbered. */
+    fun observeDrag(view: View, ev: DragEvent) {
+        val s = activeSession ?: return
+        when (ev.action) {
+            DragEvent.ACTION_DRAG_STARTED -> if (s.startX < 0f) { s.startX = ev.x; s.startY = ev.y }
+            DragEvent.ACTION_DRAG_LOCATION -> {
+                if (s.startX < 0f) { s.startX = ev.x; s.startY = ev.y }
+                val slop = 12f * view.resources.displayMetrics.density
+                if (hypot(ev.x - s.startX, ev.y - s.startY) > slop) s.movedBeyondSlop = true
+            }
+            DragEvent.ACTION_DROP -> { s.movedBeyondSlop = true; s.dropHandled = true }
+            DragEvent.ACTION_DRAG_ENDED -> finishSession(result = ev.result, fireNoMove = true)
+        }
+    }
+
+    private fun finishSession(result: Boolean, fireNoMove: Boolean) {
+        val s = activeSession ?: return
+        activeSession = null
+        val visual = s.visualRef.get()
+        if (visual != null) KeelAnimator.liftEnd(visual, s.reducedMotion)
+        if (fireNoMove && !result && !s.dropHandled && !s.movedBeyondSlop) {
+            visual?.post { s.onLiftWithoutDrag() } ?: s.onLiftWithoutDrag()
+        }
+    }
+
+    fun cancelActiveDrag() = finishSession(result = false, fireNoMove = false)
+
+    fun markMoved() {
+        activeSession?.let { it.movedBeyondSlop = true; it.dropHandled = true }
     }
 
     data class DragPayload(val kind: String, val id: String, val srcTag: Int)
 
     fun parsePayload(ev: DragEvent): DragPayload? {
-        val raw = ev.clipData?.getItemAt(0)?.text?.toString() ?: return null
+        val raw = ev.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString() ?: return null
         val p = raw.split("|")
         return when (p.size) {
             3 -> DragPayload(p[0], p[1], p[2].toIntOrNull() ?: 0)
@@ -87,8 +128,6 @@ object HomeDragHelper {
         return if (p.kind == KIND_APP) p.id to p.srcTag else null
     }
 
-    fun markMoved() { dragMovedBeyondSlop = true }
-
     fun removeFromSource(config: KeelConfig, pkg: String, srcTag: Int): KeelConfig = when (srcTag) {
         SRC_DOCK -> config.copy(dock = config.dock - pkg)
         SRC_DRAWER -> config
@@ -100,12 +139,14 @@ object HomeDragHelper {
     }
 
     fun pinToDock(config: KeelConfig, pkg: String, srcTag: Int): KeelConfig {
+        if (pkg.isBlank()) return config
         val base = removeFromSource(config, pkg, srcTag)
         val nextDock = (base.dock.filterNot { it == pkg } + pkg).takeLast(config.dockCols.coerceIn(2, KeelConfig.MAX_DOCK))
         return base.copy(dock = nextDock)
     }
 
     fun addDroppedAppToFolder(config: KeelConfig, pkg: String, srcTag: Int, folder: LauncherFolder): KeelConfig {
+        if (pkg.isBlank()) return config
         val base = removeFromSource(config, pkg, srcTag)
         val updated = folder.copy(packages = (folder.packages + pkg).distinct().take(FolderStore.MAX_FOLDER_ITEMS))
         return base.copy(folders = base.folders.map { if (it.id == folder.id) updated else it })
@@ -141,7 +182,10 @@ object HomeDragHelper {
                 1 -> config.widgets.map { if (it.appWidgetId == wp.appWidgetId) it.copy(heightDp = 160) else it }
                 2 -> config.widgets.map { if (it.appWidgetId == wp.appWidgetId) it.copy(heightDp = 240) else it }
                 3 -> config.widgets.map { if (it.appWidgetId == wp.appWidgetId) it.copy(pageIndex = wp.pageIndex + 1) else it }
-                else -> { widgetHost.deleteAppWidgetId(wp.appWidgetId); config.widgets.filterNot { it.appWidgetId == wp.appWidgetId } }
+                else -> {
+                    try { widgetHost.deleteAppWidgetId(wp.appWidgetId) } catch (_: Throwable) { }
+                    WidgetLifecyclePolicy.removeById(config.widgets, wp.appWidgetId)
+                }
             }
             onSaveConfig(config.copy(widgets = next))
         }.show()

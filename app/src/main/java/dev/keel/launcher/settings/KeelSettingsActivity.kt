@@ -78,8 +78,8 @@ class KeelSettingsActivity : Activity(), SettingsRenderer {
     }
 
     private fun installedVersion(): String = try {
-        packageManager.getPackageInfo(packageName, 0).versionName ?: "5.0.0-omni"
-    } catch (_: Exception) { "5.0.0-omni" }
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "5.3.0-omni"
+    } catch (_: Exception) { "5.3.0-omni" }
 
     private fun render() {
         val q = search.text.toString().trim().lowercase()

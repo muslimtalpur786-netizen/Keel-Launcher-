@@ -1,6 +1,5 @@
 package dev.keel.launcher.home
 
-import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -18,7 +17,6 @@ import dev.keel.launcher.core.healer.IconShape
 import dev.keel.launcher.core.healer.KeelConfig
 import dev.keel.launcher.core.icons.IconPackEngine
 import dev.keel.launcher.core.notifications.BadgeListenerService
-import dev.keel.launcher.core.theme.ThemeEngine
 import dev.keel.launcher.ui.IconShapeMask
 
 /** Full-featured app icon adapter supporting icon packs, custom icons, monochrome/themed, sizing, per-app hidden labels & custom badges. */
@@ -88,36 +86,14 @@ class AppAdapter(
         IconShapeMask.apply(holder.icon, shape)
         IconPackEngine.applyTreatment(holder.icon, cfg.monochromeIcons, cfg.themedIcons, accentColor)
 
-        val hideThisLabel = !cfg.showLabels || app.pkg in cfg.hiddenLabelPkgs
+        val hideThisLabel = !cfg.showDrawerLabels || app.pkg in cfg.hiddenLabelPkgs
         holder.label.visibility = if (hideThisLabel) View.GONE else View.VISIBLE
         holder.label.text = cfg.customLabels[app.pkg]?.takeIf { it.isNotBlank() } ?: app.label
         holder.label.setTextColor(textColor)
         holder.label.textSize = (cfg.labelSizeSp * (cfg.textScale / 100f)).coerceIn(9f, 18f)
 
         val unread = if (cfg.showBadges) BadgeListenerService.unreadCount(app.pkg) else 0
-        if (unread > 0) {
-            holder.badge.visibility = View.VISIBLE
-            val bSize = (cfg.badgeSizeDp.coerceIn(8, 24) * d).toInt()
-            val dot = cfg.badgeStyle == "DOT"
-            holder.badge.text = if (dot) "" else if (unread > 99) "99+" else unread.toString()
-            holder.badge.minWidth = if (dot) (10 * d).toInt() else bSize
-            holder.badge.layoutParams = (holder.badge.layoutParams as FrameLayout.LayoutParams).apply {
-                height = if (dot) (10 * d).toInt() else bSize
-                width = if (dot) (10 * d).toInt() else FrameLayout.LayoutParams.WRAP_CONTENT
-                gravity = when (cfg.badgePosition) {
-                    "TOP_LEFT" -> Gravity.TOP or Gravity.START
-                    "BOTTOM_RIGHT" -> Gravity.BOTTOM or Gravity.END
-                    else -> Gravity.TOP or Gravity.END
-                }
-            }
-            val bgColor = ThemeEngine.parseColor(cfg.badgeColorHex, accentColor)
-            holder.badge.background = GradientDrawable().apply {
-                cornerRadius = bSize.toFloat()
-                setColor(bgColor)
-            }
-        } else {
-            holder.badge.visibility = View.GONE
-        }
+        AppBadgeHelper.apply(ctx, holder.badge, unread, cfg, accentColor)
 
         holder.itemView.contentDescription = holder.label.text
         holder.itemView.setOnTouchListener { _, ev ->

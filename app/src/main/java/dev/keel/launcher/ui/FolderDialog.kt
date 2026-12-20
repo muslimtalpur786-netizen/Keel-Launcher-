@@ -11,10 +11,13 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.GridLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import dev.keel.launcher.core.anim.SpringPhysics
 import dev.keel.launcher.core.folders.FolderStore
 import dev.keel.launcher.core.folders.LauncherFolder
@@ -22,7 +25,9 @@ import dev.keel.launcher.core.haptics.HapticEngine
 import dev.keel.launcher.core.healer.IconShape
 import dev.keel.launcher.core.healer.KeelConfig
 import dev.keel.launcher.core.icons.IconPackEngine
+import dev.keel.launcher.core.notifications.BadgeListenerService
 import dev.keel.launcher.core.theme.ThemeEngine
+import dev.keel.launcher.home.AppBadgeHelper
 import dev.keel.launcher.home.AppEntry
 
 /** Liquid Glass themed folder popup with optical specular border, blurred window backdrop & spring expand. */
@@ -35,6 +40,7 @@ object FolderDialog {
         config: KeelConfig,
         onLaunch: (AppEntry, View?) -> Unit,
         onUpdate: (LauncherFolder?) -> Unit,
+        onMoveToHome: ((String, LauncherFolder?) -> Unit)? = null,
     ) {
         val d = context.resources.displayMetrics.density
         val palette = ThemeEngine.resolve(context, config)
@@ -97,11 +103,19 @@ object FolderDialog {
         }
 
         folder.packages.mapNotNull { byPkg[it] }.forEach { app ->
+            val sz = (config.iconSizeDp.coerceIn(24, 96) * d).toInt()
             val iv = ImageView(context).apply {
-                val sz = (config.iconSizeDp.coerceIn(24, 96) * d).toInt()
-                layoutParams = ViewGroup.LayoutParams(sz, sz)
                 setImageDrawable(IconPackEngine.resolve(context, app.pkg, app.component.flattenToShortString(), config.iconPackPkg, app.icon))
                 IconShapeMask.apply(this, shape)
+                IconPackEngine.applyTreatment(this, config.monochromeIcons, config.themedIcons, palette.accent)
+            }
+            val iconBox = FrameLayout(context).apply {
+                addView(iv, FrameLayout.LayoutParams(sz, sz, Gravity.CENTER))
+                val unread = if (config.showBadges) BadgeListenerService.unreadCount(app.pkg) else 0
+                if (unread > 0) {
+                    val b = TextView(context).also { addView(it, FrameLayout.LayoutParams(-2, -2)) }
+                    AppBadgeHelper.apply(context, b, unread, config, palette.accent)
+                }
             }
             val cell = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
@@ -124,14 +138,13 @@ object FolderDialog {
                 }
                 setOnLongClickListener {
                     HapticEngine.longPress(this, config.hapticEnabled)
-                    AlertDialog.Builder(context)
-                        .setTitle("Remove ${app.label} from ${folder.name}?")
-                        .setPositiveButton("Remove") { _, _ ->
-                            val nextPkgs = folder.packages - app.pkg
-                            dismissSmooth { onUpdate(if (nextPkgs.isEmpty()) null else folder.copy(packages = nextPkgs)) }
-                        }
-                        .setNegativeButton("Cancel", null)
-                        .show()
+                    val opts = if (onMoveToHome != null) arrayOf("Move to home screen", "Remove from folder") else arrayOf("Remove from folder")
+                    AlertDialog.Builder(context).setTitle(app.label).setItems(opts) { _, idx ->
+                        val nextPkgs = folder.packages - app.pkg
+                        val nextFolder = if (nextPkgs.isEmpty()) null else folder.copy(packages = nextPkgs)
+                        if (onMoveToHome != null && idx == 0) dismissSmooth { onMoveToHome(app.pkg, nextFolder) }
+                        else dismissSmooth { onUpdate(nextFolder) }
+                    }.setNegativeButton("Cancel", null).show()
                     true
                 }
             }
@@ -143,14 +156,15 @@ object FolderDialog {
                 gravity = Gravity.CENTER
                 setPadding(0, (4 * d).toInt(), 0, 0)
             }
-            cell.addView(iv)
+            cell.addView(iconBox, LinearLayout.LayoutParams(sz + (6 * d).toInt(), sz + (6 * d).toInt()))
             cell.addView(tv)
             grid.addView(cell, GridLayout.LayoutParams().apply {
                 width = 0
                 columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
             })
         }
-        root.addView(grid)
+        val maxScrollH = (context.resources.displayMetrics.heightPixels * 0.52f).toInt().coerceAtLeast((220 * d).toInt())
+        root.addView(ScrollView(context).apply { addView(grid) }, LinearLayout.LayoutParams(-1, -2).apply { if (folder.packages.size > 12) height = maxScrollH })
 
         val actions = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -171,6 +185,7 @@ object FolderDialog {
         }
         addAction("+ App", palette.accent) {
             val avail = allApps.filter { it.pkg !in folder.packages }
+            if (avail.isEmpty()) { Toast.makeText(context, "All apps are already in this folder", Toast.LENGTH_SHORT).show(); return@addAction }
             val names = avail.map { config.customLabels[it.pkg] ?: it.label }.toTypedArray()
             AlertDialog.Builder(context).setTitle("Add app to ${folder.name}").setItems(names) { _, i ->
                 dialog.dismiss()

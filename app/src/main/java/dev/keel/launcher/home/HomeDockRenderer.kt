@@ -73,6 +73,7 @@ object HomeDockRenderer {
         dock.elevation = if (config.showDockBg && config.dockStyle != "TRANSPARENT") 8f * d else 0f
 
         dock.setOnDragListener { _, ev ->
+            HomeDragHelper.observeDrag(dock, ev)
             when (ev.action) {
                 DragEvent.ACTION_DRAG_STARTED -> true
                 DragEvent.ACTION_DRAG_ENTERED -> {
@@ -105,7 +106,7 @@ object HomeDockRenderer {
             }
         }
 
-        val byPkg = allApps.associateBy { it.pkg }
+        val byPkg = allApps.sortedByDescending { it.isWorkProfile }.associateBy { it.pkg }
         val shape = IconShape.entries.firstOrNull { it.name == config.iconShape } ?: IconShape.SQUIRCLE
         val slots = config.dockCols.coerceIn(2, KeelConfig.MAX_DOCK)
         val pinned = config.dock.filter { it !in config.hiddenPkgs }.take(slots).mapNotNull { byPkg[it] }
@@ -156,25 +157,8 @@ object HomeDockRenderer {
                 addView(icon, FrameLayout.LayoutParams(sz, sz, Gravity.CENTER))
                 val unread = if (config.showBadges) BadgeListenerService.unreadCount(app.pkg) else 0
                 if (unread > 0) {
-                    val dot = config.badgeStyle == "DOT"
-                    val bSize = (config.badgeSizeDp.coerceIn(8, 24) * d).toInt()
-                    val dim = if (dot) (10 * d).toInt() else bSize
-                    addView(TextView(activity).apply {
-                        text = if (dot) "" else if (unread > 99) "99+" else unread.toString()
-                        textSize = 9.5f
-                        setTextColor(Color.WHITE)
-                        gravity = Gravity.CENTER
-                        minWidth = dim
-                        setPadding(if (dot) 0 else (4 * d).toInt(), 0, if (dot) 0 else (4 * d).toInt(), 0)
-                        background = GradientDrawable().apply {
-                            cornerRadius = dim.toFloat()
-                            setColor(ThemeEngine.parseColor(config.badgeColorHex, palette.accent))
-                        }
-                    }, FrameLayout.LayoutParams(if (dot) dim else -2, dim, when (config.badgePosition) {
-                        "TOP_LEFT" -> Gravity.TOP or Gravity.START
-                        "BOTTOM_RIGHT" -> Gravity.BOTTOM or Gravity.END
-                        else -> Gravity.TOP or Gravity.END
-                    }))
+                    val badge = TextView(activity).also { addView(it, FrameLayout.LayoutParams(-2, -2)) }
+                    AppBadgeHelper.apply(activity, badge, unread, config, palette.accent)
                 }
             }
             col.addView(frame, LinearLayout.LayoutParams(sz + (6 * d).toInt(), sz + (6 * d).toInt()))
