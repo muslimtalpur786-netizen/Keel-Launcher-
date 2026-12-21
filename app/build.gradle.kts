@@ -96,6 +96,7 @@ dependencies {
     // Settings (SharedPreferences for now, DataStore migration planned)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.recyclerview)
+    implementation("androidx.multidex:multidex:2.0.1")
 
     // Shizuku
     implementation(libs.shizuku.api)
