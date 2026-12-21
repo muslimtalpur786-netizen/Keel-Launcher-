@@ -34,6 +34,13 @@ class AppRepository(private val context: Context) {
 
     private val debouncedReload = Runnable { changeListener?.invoke() }
 
+    /** Public accessor for loaded apps - used by Compose repository wrapper. */
+    fun currentApps(): List<AppEntry> {
+        val la = try { context.getSystemService(LauncherApps::class.java) } catch (_: Throwable) { null }
+        if (la != null) return loadFromLauncherApps()
+        return loadFromPackageManager()
+    }
+
     /** Starts observing multi-profile app installs, removals, updates, and suspensions. */
     fun startObserving(onChanged: () -> Unit) {
         if (observing) return
