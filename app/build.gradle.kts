@@ -15,6 +15,7 @@ android {
         targetSdk = 36
         versionCode = 20
         versionName = "6.0.0-nexus"
+        multiDexEnabled = true
         vectorDrawables {
             useSupportLibrary = true
         }
