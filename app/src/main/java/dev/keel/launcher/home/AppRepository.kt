@@ -50,13 +50,13 @@ class AppRepository(private val context: Context) {
         if (la != null) {
             launcherApps = la
             val cb = object : LauncherApps.Callback() {
-                override fun onPackageRemoved(packageName: String, user: UserHandle) = notifyPkg(packageName)
-                override fun onPackageAdded(packageName: String, user: UserHandle) = notifyPkg(packageName)
-                override fun onPackageChanged(packageName: String, user: UserHandle) = notifyPkg(packageName)
-                override fun onPackagesAvailable(packageNames: Array<out String>, user: UserHandle, replacing: Boolean) = notifyPkgs(packageNames)
-                override fun onPackagesUnavailable(packageNames: Array<out String>, user: UserHandle, replacing: Boolean) = notifyPkgs(packageNames)
-                override fun onPackagesSuspended(packageNames: Array<out String>, user: UserHandle) = notifyPkgs(packageNames)
-                override fun onPackagesUnsuspended(packageNames: Array<out String>, user: UserHandle) = notifyPkgs(packageNames)
+                override fun onPackageRemoved(packageName: String?, user: UserHandle?) = notifyPkg(packageName)
+                override fun onPackageAdded(packageName: String?, user: UserHandle?) = notifyPkg(packageName)
+                override fun onPackageChanged(packageName: String?, user: UserHandle?) = notifyPkg(packageName)
+                override fun onPackagesAvailable(packageNames: Array<out String?>?, user: UserHandle?, replacing: Boolean) = notifyPkgs(packageNames)
+                override fun onPackagesUnavailable(packageNames: Array<out String?>?, user: UserHandle?, replacing: Boolean) = notifyPkgs(packageNames)
+                override fun onPackagesSuspended(packageNames: Array<out String?>?, user: UserHandle?) = notifyPkgs(packageNames)
+                override fun onPackagesUnsuspended(packageNames: Array<out String?>?, user: UserHandle?) = notifyPkgs(packageNames)
             }
             callback = cb
             try {
@@ -105,13 +105,13 @@ class AppRepository(private val context: Context) {
         } catch (_: Throwable) { }
     }
 
-    private fun notifyPkg(pkg: String) {
-        IconPackEngine.invalidateApp(pkg)
+    private fun notifyPkg(pkg: String?) {
+        if (!pkg.isNullOrBlank()) IconPackEngine.invalidateApp(pkg)
         scheduleReload()
     }
 
-    private fun notifyPkgs(pkgs: Array<out String>) {
-        pkgs.forEach { IconPackEngine.invalidateApp(it) }
+    private fun notifyPkgs(pkgs: Array<out String?>?) {
+        pkgs?.forEach { if (!it.isNullOrBlank()) IconPackEngine.invalidateApp(it) }
         scheduleReload()
     }
 

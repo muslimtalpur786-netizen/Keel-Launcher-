@@ -321,7 +321,9 @@ test('generated Android project fixes all uploaded typos and includes Shizuku & 
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/home/PinItemActivity.kt'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/home/AppBadgeHelper.kt'));
   assert.ok(byPath.has('app/src/main/java/dev/keel/launcher/home/DrawerFastScroller.kt'));
-  assert.ok(byPath.has('app/src/test/java/dev/keel/launcher/core/healer/ConfigSelfHealerTest.kt'));
+  const healerTest = byPath.get('app/src/test/java/dev/keel/launcher/core/healer/ConfigSelfHealerTest.kt') ?? '';
+  assert.ok(healerTest.includes('pageIndex = 0'));
+  assert.ok(!healerTest.includes('listOf("com.gone"), 0)'));
   assert.ok(byPath.has('app/src/test/java/dev/keel/launcher/core/widgets/WidgetLifecyclePolicyTest.kt'));
   assert.ok(manifest.includes('CONFIRM_PIN_SHORTCUT'));
   assert.ok(manifest.includes('CONFIRM_PIN_APPWIDGET'));
@@ -383,6 +385,35 @@ test('generated Android project fixes all uploaded typos and includes Shizuku & 
   assert.ok(homeXml.includes('btnDrawerOverflow'));
   assert.ok(!homeXml.includes('btnSort'));
   assert.ok(!homeXml.includes('btnDrawerSettings'));
+
+  assert.ok(buildYml.includes('ANDROID_KEYSTORE_BASE64'));
+  assert.ok(buildYml.includes('KEYSTORE_PASSWORD'));
+  assert.ok(buildYml.includes('KEY_ALIAS'));
+  assert.ok(buildYml.includes('KEY_PASSWORD'));
+  assert.ok(buildYml.includes('zipalign'));
+  assert.ok(buildYml.includes('apksigner'));
+  assert.ok(buildYml.includes('aapt2'));
+  assert.ok(buildYml.includes('uninstall your older Keel build once'));
+
+  const proguard = byPath.get('app/proguard-rules.pro') ?? '';
+  assert.ok(proguard.includes('dev.keel.launcher.KeelApp'));
+  assert.ok(proguard.includes('dev.keel.launcher.home.HomeActivity'));
+  assert.ok(proguard.includes('dev.keel.launcher.health.HealthActivity'));
+  assert.ok(proguard.includes('dev.keel.launcher.core.notifications.BadgeListenerService'));
+  assert.ok(proguard.includes('dev.keel.launcher.core.system.KeelAccessibilityService'));
+  assert.ok(proguard.includes('dev.keel.launcher.ui.AtAGlanceView'));
+
+  assert.ok(appRepo.includes('override fun onPackageRemoved(packageName: String?, user: UserHandle?)'));
+  assert.ok(appRepo.includes('if (!pkg.isNullOrBlank())'));
+
+  const codec = byPath.get('app/src/main/java/dev/keel/launcher/core/healer/KeelConfigCodec.kt') ?? '';
+  assert.ok(codec.includes('catch (_: Exception)'));
+  assert.ok(!codec.includes('catch (_: JSONException)'));
+
+  const readme = byPath.get('README.md') ?? '';
+  assert.ok(readme.includes('v5.3.0-omni'));
+  assert.ok(readme.includes('ANDROID_KEYSTORE_BASE64'));
+  assert.ok(!readme.includes('immersive nav bar + gesture pill hide'));
 
   for (const file of files) {
     if (file.language === 'kotlin') {

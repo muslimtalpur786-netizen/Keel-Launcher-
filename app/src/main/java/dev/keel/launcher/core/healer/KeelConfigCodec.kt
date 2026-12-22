@@ -3,7 +3,6 @@ package dev.keel.launcher.core.healer
 import dev.keel.launcher.core.folders.FolderStore
 import dev.keel.launcher.core.widgets.WidgetPlacement
 import org.json.JSONArray
-import org.json.JSONException
 import org.json.JSONObject
 
 /** Strict JSON serializer/parser for KeelConfig v1, v2, and v3. Never throws. */
@@ -235,7 +234,7 @@ object KeelConfigCodec {
                 checkUpdatesEnabled = o.optBoolean("checkUpdatesEnabled", true),
                 devOverlay = o.optBoolean("devOverlay", false),
             )
-        } catch (_: JSONException) {
+        } catch (_: Exception) {
             null
         }
     }

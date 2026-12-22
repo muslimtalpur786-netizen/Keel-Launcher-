@@ -37,6 +37,43 @@ jobs:
       - name: Copy APK with clear release filename
         run: cp app/build/outputs/apk/debug/app-debug.apk KeelLauncher-debug.apk
 
+      - name: Optionally sign APK with persistent keystore and verify installability
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$SDK_ROOT" ] || [ ! -d "$SDK_ROOT/build-tools" ]; then
+            echo "::error::Android SDK build-tools not found; cannot verify APK."
+            exit 1
+          fi
+          BT_DIR="$(ls -d "$SDK_ROOT"/build-tools/* | sort -V | tail -n1)"
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            : "${KEYSTORE_PASSWORD:?KEYSTORE_PASSWORD secret is required when ANDROID_KEYSTORE_BASE64 is set}"
+            : "${KEY_ALIAS:?KEY_ALIAS secret is required when ANDROID_KEYSTORE_BASE64 is set}"
+            : "${KEY_PASSWORD:?KEY_PASSWORD secret is required when ANDROID_KEYSTORE_BASE64 is set}"
+            trap 'rm -f "$RUNNER_TEMP/keel-signing.jks"' EXIT
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/keel-signing.jks"
+            "$BT_DIR/apksigner" sign \
+              --ks "$RUNNER_TEMP/keel-signing.jks" \
+              --ks-pass "pass:${KEYSTORE_PASSWORD}" \
+              --ks-key-alias "${KEY_ALIAS}" \
+              --key-pass "pass:${KEY_PASSWORD}" \
+              --out KeelLauncher-debug.apk \
+              app/build/outputs/apk/debug/app-debug.apk
+            rm -f "$RUNNER_TEMP/keel-signing.jks"
+            echo "Signed KeelLauncher-debug.apk with persistent repository keystore."
+          else
+            echo "::warning::No ANDROID_KEYSTORE_BASE64 secret configured. This APK uses an ephemeral CI debug key, so phones with an older CI build must uninstall Keel once before installing."
+          fi
+          "$BT_DIR/zipalign" -c 4 KeelLauncher-debug.apk
+          "$BT_DIR/apksigner" verify --verbose --print-certs KeelLauncher-debug.apk
+          BADGING="$("$BT_DIR/aapt2" dump badging KeelLauncher-debug.apk)"
+          printf '%s\n' "$BADGING" | head -n 12
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
@@ -52,6 +89,6 @@ jobs:
           tag_name: latest
           target_commitish: ${{ github.sha }}
           name: "Keel Nexus 5.3.0-omni (API 36 · build ${{ github.run_number }})"
-          body: "KEEL NEXUS 5.3 build from commit ${{ github.sha }}. Fossify Launcher stability & clean UI/UX release: multi-profile LauncherApps.Callback with debouncing & generation guards; WidgetHostManager with safe lifecycle, orphan ID reaping & pendingWidgetId recovery; non-destructive DragSession tracking with occupied-cell swapping & synchronous commit() persistence; hardened CATEGORY_HOME onNewIntent & configChanges/excludeFromRecents manifest; plus the new Fossify Clean preset, independent Drawer app labels toggle, and Auto-open keyboard in app drawer. Download KeelLauncher-debug.apk and install over your existing Keel Launcher."
+          body: "KEEL NEXUS 5.3 build from commit ${{ github.sha }}. Verified with zipalign, apksigner, and aapt2. Includes Fossify stability fixes (safe KeelAppWidgetHost view cleanup, null-safe LauncherApps.Callback, broad KeelConfigCodec fallback, guarded ConfigSelfHealerTest). Install note: if Android says 'App not installed / package conflicts with an existing package', uninstall your older Keel build once before installing (or set ANDROID_KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD in GitHub Actions Secrets for seamless in-place upgrades)."
           make_latest: "true"
           files: KeelLauncher-debug.apk

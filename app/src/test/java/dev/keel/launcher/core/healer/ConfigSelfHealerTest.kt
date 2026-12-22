@@ -19,9 +19,9 @@ class ConfigSelfHealerTest {
             homePkgs = listOf("com.keep", "com.gone"),
             favoritePkgs = listOf("com.keep", "com.gone"),
             folders = listOf(
-                LauncherFolder("f1", "EmptyAfterUninstall", listOf("com.gone"), "#1B2542"),
-                LauncherFolder("f2", "Mixed", listOf("com.keep", "com.gone"), "#1B2542"),
-                LauncherFolder("f3", "NewEmpty", emptyList(), "#1B2542"),
+                LauncherFolder("f1", "EmptyAfterUninstall", listOf("com.gone"), pageIndex = 0),
+                LauncherFolder("f2", "Mixed", listOf("com.keep", "com.gone"), pageIndex = 0),
+                LauncherFolder("f3", "NewEmpty", emptyList(), pageIndex = 0),
             ),
             homePositions = mapOf(
                 "com.keep" to "0:0:0",
