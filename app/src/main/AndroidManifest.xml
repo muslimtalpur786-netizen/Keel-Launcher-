@@ -45,7 +45,7 @@
         android:theme="@style/Theme.Keel">
 
         <activity
-            android:name=".home.ComposeHomeActivity"
+            android:name=".home.HomeActivity"
             android:clearTaskOnLaunch="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode"
             android:excludeFromRecents="true"

@@ -63,7 +63,7 @@ class HealthActivity : Activity() {
                 ShizukuStatus.READY -> applyAllShizukuFixes()
                 ShizukuStatus.NEEDS_PERMISSION -> ShizukuBridge.requestPermission()
                 ShizukuStatus.NOT_RUNNING ->
-                    HealthChecks.startFirstWorking(this, HealthChecks.run(this, profile).first().fixIntents)
+                    HealthChecks.startFirstWorking(this, HealthChecks.run(this, profile).firstOrNull()?.fixIntents.orEmpty())
             }
         }
         findViewById<Button>(R.id.openHome).setOnClickListener {
@@ -150,7 +150,8 @@ class HealthActivity : Activity() {
 
         val list = findViewById<LinearLayout>(R.id.list)
         list.removeAllViews()
-        HealthChecks.run(this, profile).forEach { list.addView(row(list, it, p)) }
+        val checks = try { HealthChecks.run(this, profile) } catch (_: Throwable) { emptyList() }
+        checks.forEach { list.addView(row(list, it, p)) }
         if (animateInitial) {
             animateInitial = false
             KeelAnimator.staggerChildren(list, reducedMotion = cfg.reducedMotion, stepDelayMs = 26L)

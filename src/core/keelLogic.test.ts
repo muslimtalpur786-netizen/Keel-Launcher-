@@ -415,6 +415,23 @@ test('generated Android project fixes all uploaded typos and includes Shizuku & 
   assert.ok(readme.includes('ANDROID_KEYSTORE_BASE64'));
   assert.ok(!readme.includes('immersive nav bar + gesture pill hide'));
 
+  // Regression guards against broken Compose/Hilt rewrites and startup crashes
+  assert.ok(manifest.includes('android:name=".home.HomeActivity"'));
+  assert.ok(!manifest.includes('ComposeHomeActivity'));
+  const keelApp = byPath.get('app/src/main/java/dev/keel/launcher/KeelApp.kt') ?? '';
+  assert.ok(keelApp.includes('DeviceAdaptationEngine.detect(this)'));
+  assert.ok(keelApp.includes('OneMind.publish('));
+  assert.ok(keelApp.includes('ShizukuBridge.init()'));
+  assert.ok(!keelApp.includes('@HiltAndroidApp'));
+  const appGradle = byPath.get('app/build.gradle.kts') ?? '';
+  assert.ok(!appGradle.includes('hilt.android'));
+  assert.ok(!appGradle.includes('compose-bom'));
+  const healthChecks = byPath.get('app/src/main/java/dev/keel/launcher/core/health/HealthChecks.kt') ?? '';
+  assert.ok(healthChecks.includes('catch (_: Exception)'));
+  const healthAct = byPath.get('app/src/main/java/dev/keel/launcher/health/HealthActivity.kt') ?? '';
+  assert.ok(healthAct.includes('firstOrNull()?.fixIntents.orEmpty()'));
+  assert.ok(healthAct.includes('try { HealthChecks.run(this, profile) }'));
+
   for (const file of files) {
     if (file.language === 'kotlin') {
       const lines = file.content.split('\n').length;

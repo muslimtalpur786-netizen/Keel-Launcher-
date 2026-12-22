@@ -56,8 +56,11 @@ object HealthChecks {
 
     private fun defaultHome(ctx: Context): Check {
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-        val current = ctx.packageManager
-            .resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+        val current = try {
+            ctx.packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+        } catch (_: Exception) {
+            null
+        }
         val ok = current == ctx.packageName
         val shown = if (current == null || current == "android") "none chosen" else current
         return Check(
@@ -115,7 +118,11 @@ object HealthChecks {
     }
 
     private fun notificationsCheck(ctx: Context): Check {
-        val listeners = Settings.Secure.getString(ctx.contentResolver, "enabled_notification_listeners").orEmpty()
+        val listeners = try {
+            Settings.Secure.getString(ctx.contentResolver, "enabled_notification_listeners").orEmpty()
+        } catch (_: Exception) {
+            ""
+        }
         val ok = listeners.contains(ctx.packageName)
         return Check(
             title = "Notification badges",
@@ -127,8 +134,11 @@ object HealthChecks {
     }
 
     private fun battery(ctx: Context, profile: DeviceProfile): Check {
-        val pm = ctx.getSystemService(PowerManager::class.java)
-        val ok = pm?.isIgnoringBatteryOptimizations(ctx.packageName) == true
+        val ok = try {
+            ctx.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(ctx.packageName) == true
+        } catch (_: Exception) {
+            false
+        }
         val fixes = mutableListOf<Intent>()
         if (profile.xiaomiFamily) {
             fixes += Intent().setComponent(
@@ -148,12 +158,16 @@ object HealthChecks {
     }
 
     private fun animations(ctx: Context): Check {
-        val cr = ctx.contentResolver
-        val off = listOf(
-            Settings.Global.WINDOW_ANIMATION_SCALE,
-            Settings.Global.TRANSITION_ANIMATION_SCALE,
-            Settings.Global.ANIMATOR_DURATION_SCALE,
-        ).map { Settings.Global.getFloat(cr, it, 1f) }.any { it == 0f }
+        val off = try {
+            val cr = ctx.contentResolver
+            listOf(
+                Settings.Global.WINDOW_ANIMATION_SCALE,
+                Settings.Global.TRANSITION_ANIMATION_SCALE,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+            ).map { Settings.Global.getFloat(cr, it, 1f) }.any { it == 0f }
+        } catch (_: Exception) {
+            false
+        }
         return Check(
             title = "Animation scale",
             status = if (off) Status.WARN else Status.OK,
